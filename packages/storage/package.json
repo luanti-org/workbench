@@ -1,0 +1,20 @@
+{
+	"name": "@workbench/storage",
+	"private": true,
+	"type": "module",
+	"description": "Shared browser session storage and versioned project file helpers",
+	"exports": {
+		".": "./src/lib/index.ts",
+		"./session": "./src/lib/session.ts",
+		"./project-file": "./src/lib/project-file.ts",
+		"./format": "./src/lib/format.ts",
+		"./fields": "./src/lib/fields.ts",
+		"./browser": "./src/browser.ts"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"zod": "^4.6.7"
+	}
+}

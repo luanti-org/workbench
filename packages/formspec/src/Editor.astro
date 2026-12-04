@@ -5,15 +5,25 @@ import ChevronDown from '@lucide/astro/icons/chevron-down';
 import ChevronUp from '@lucide/astro/icons/chevron-up';
 import CircleExclamationPoint from '@lucide/astro/icons/circle-exclamation-point';
 import Code from '@lucide/astro/icons/code';
+import FolderOpen from '@lucide/astro/icons/folder-open';
 import Group from '@lucide/astro/icons/group';
 import Monitor from '@lucide/astro/icons/monitor';
 import Plus from '@lucide/astro/icons/plus';
+import RotateCcw from '@lucide/astro/icons/rotate-ccw';
+import Save from '@lucide/astro/icons/save';
 import TriangleExclamationPoint from '@lucide/astro/icons/triangle-exclamation-point';
 import Ungroup from '@lucide/astro/icons/ungroup';
 import X from '@lucide/astro/icons/x';
 import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
 import ToolLayout from '@workbench/ui/ToolLayout.astro';
 import { ELEMENT_DEFAULTS } from './lib/edit';
+import {
+	BACKDROP_OPTIONS,
+	DEFAULT_FORMSPEC,
+	DEFAULT_WINDOW_SETTINGS,
+	WINDOW_RANGES,
+	type WindowNumberField,
+} from './lib/project';
 
 const mobileTabs = [
 	{ id: 'form', label: 'Form', icon: AppWindow },
@@ -32,13 +42,16 @@ const screenPresets = [
 	[800, 600],
 ];
 
+const windowInput = (name: WindowNumberField) => {
+	const { min, max, step } = WINDOW_RANGES[name];
+	return { name, min, max, step, value: DEFAULT_WINDOW_SETTINGS[name] };
+};
+
 const vecHeaders = [
 	{ key: 'position', label: 'position[]', placeholder: '0.5' },
 	{ key: 'anchor', label: 'anchor[]', placeholder: '0.5' },
 	{ key: 'padding', label: 'padding[]', placeholder: '0.05' },
 ];
-
-const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 ---
 
 <ToolLayout
@@ -50,6 +63,21 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 	rightTitle="Elements and source"
 	helpTitle="Formspec Preview Help"
 >
+	<Fragment slot="toolbar-actions">
+		<input id="project-file-input" type="file" accept=".json,application/json" class="hidden" />
+		<button type="button" id="project-open" class="btn btn-sm" title="Open a saved project file">
+			<FolderOpen size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Open</span>
+		</button>
+		<button type="button" id="project-save" class="btn btn-sm" title="Save project to a JSON file">
+			<Save size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Save</span>
+		</button>
+		<button type="button" id="session-reset" class="btn btn-ghost btn-sm" title="Reset to default formspec">
+			<RotateCcw size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Reset</span>
+		</button>
+	</Fragment>
 	<!-- Center Preview -->
 	<div slot="stage" id="preview-frame" class="bg-base-200 relative h-full w-full overflow-hidden">
 		<div id="preview" class="absolute inset-0 flex items-center justify-center overflow-hidden">
@@ -276,11 +304,11 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 					<div class="grid grid-cols-2 gap-2">
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Width</span>
-							<input name="width" type="number" min="200" max="7680" step="1" value="1280" class="input input-sm" />
+							<input type="number" {...windowInput('width')} class="input input-sm" />
 						</label>
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Height</span>
-							<input name="height" type="number" min="200" max="4320" step="1" value="800" class="input input-sm" />
+							<input type="number" {...windowInput('height')} class="input input-sm" />
 						</label>
 					</div>
 				</fieldset>
@@ -290,11 +318,11 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 					<div class="grid grid-cols-2 gap-2">
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">gui_scaling</span>
-							<input name="guiScaling" type="number" min="0.5" max="42" step="0.05" value="1" class="input input-sm" />
+							<input type="number" {...windowInput('guiScaling')} class="input input-sm" />
 						</label>
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Display density</span>
-							<input name="density" type="number" min="0.5" max="4" step="0.05" value="1" class="input input-sm" />
+							<input type="number" {...windowInput('density')} class="input input-sm" />
 						</label>
 					</div>
 				</fieldset>
@@ -304,11 +332,16 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 					<div class="grid grid-cols-2 gap-2">
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Color</span>
-							<input name="fullscreenColor" type="color" value="#000000" class="input input-sm w-full p-1" />
+							<input
+								name="fullscreenColor"
+								type="color"
+								value={DEFAULT_WINDOW_SETTINGS.fullscreenColor}
+								class="input input-sm w-full p-1"
+							/>
 						</label>
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Opacity</span>
-							<input name="fullscreenOpacity" type="number" min="0" max="255" step="1" value="140" class="input input-sm" />
+							<input type="number" {...windowInput('fullscreenOpacity')} class="input input-sm" />
 						</label>
 					</div>
 					<p class="label text-xs whitespace-normal">
@@ -322,9 +355,7 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 					<label class="flex flex-col gap-1">
 						<span class="label text-xs">Behind the form</span>
 						<select name="backdrop" class="select select-sm">
-							<option value="#6e8fb5">Sky</option>
-							<option value="#4a4a4a">Gray</option>
-							<option value="#000000">Black</option>
+							{BACKDROP_OPTIONS.map((o) => <option value={o.value}>{o.label}</option>)}
 						</select>
 					</label>
 				</fieldset>
@@ -999,6 +1030,75 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 			<ul id="diagnostics" class="flex flex-col gap-1 text-sm empty:hidden"></ul>
 		</section>
 	</div>
+
+	<dialog id="save-project-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Save project</h3>
+			<p class="text-base-content/70 mb-3 text-sm">
+				Download the current formspec and window settings as a versioned JSON file.
+			</p>
+			<form id="save-project-form" class="flex flex-col gap-2">
+				<label class="flex flex-col gap-1">
+					<span class="label text-xs">Project name</span>
+					<input
+						id="project-name-input"
+						type="text"
+						placeholder="formspec"
+						autocomplete="off"
+						class="input input-sm w-full"
+					/>
+				</label>
+				<p class="text-base-content/60 font-mono text-xs">
+					File: <span id="project-filename-preview">formspec.formspec.json</span>
+				</p>
+				<div class="modal-action">
+					<button type="button" id="save-project-cancel" class="btn btn-ghost">Cancel</button>
+					<button type="submit" class="btn btn-primary">Download</button>
+				</div>
+			</form>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
+	<dialog id="project-error-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Could not open project</h3>
+			<p id="project-error-message" class="text-error text-sm"></p>
+			<div class="modal-action">
+				<form method="dialog"><button type="submit" class="btn btn-primary">OK</button></form>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
+	<dialog id="open-project-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Discard unsaved edits?</h3>
+			<p class="text-base-content/70 text-sm">
+				The current formspec has changes that are not in a saved project file. Opening another project replaces
+				them.
+			</p>
+			<div class="modal-action">
+				<form method="dialog"><button type="submit" class="btn btn-ghost">Cancel</button></form>
+				<button type="button" id="open-project-confirm" class="btn btn-warning">Open anyway</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
+	<dialog id="reset-session-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Reset formspec?</h3>
+			<p class="text-base-content/70 text-sm">
+				This clears the current session and restores the default formspec and window settings.
+			</p>
+			<div class="modal-action">
+				<form method="dialog"><button type="submit" class="btn btn-ghost">Cancel</button></form>
+				<button type="button" id="reset-session-confirm" class="btn btn-error">Reset</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
 </ToolLayout>
 
 <style is:global>
@@ -1056,6 +1156,8 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 </style>
 
 <script>
+	import { downloadTextFile } from '@workbench/storage/browser';
+	import { createSessionStore } from '@workbench/storage/session';
 	import { type Color, parseColor } from './lib/color';
 	import {
 		appendElementEdit,
@@ -1122,6 +1224,23 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		type ScrollSpec,
 		type TooltipElement,
 	} from './lib/parse';
+	import {
+		DEFAULT_FORMSPEC,
+		DEFAULT_PROJECT_FINGERPRINT,
+		DEFAULT_WINDOW_SETTINGS,
+		FORMSPEC_SESSION_FORMAT,
+		FORMSPEC_TOOL,
+		type FormspecSessionData,
+		type FormspecWindowSettings,
+		formspecProjectFilename,
+		formspecProjectNameFromFilename,
+		parseFormspecProjectFile,
+		parseWindowSettings,
+		projectFingerprint,
+		serializeFormspecProjectFile,
+		type WindowNumberField,
+		windowNumber,
+	} from './lib/project';
 	import { type CheckboxImages, FONT_FAMILY, renderFormspec } from './lib/render';
 	import { type ArrowVisibility, clampScroll, type ScrollbarLayout, scrollbarPartAt, scrollPosAtMouse } from './lib/scrollbar';
 	import { formatNumber, serializeElement, serializeHeaderElement } from './lib/serialize';
@@ -1198,24 +1317,21 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		return measureCtx.measureText(ch).width;
 	};
 
-	function num(name: string, fallback: number, min: number, max: number): number {
-		const v = Number.parseFloat(field(name).value);
-		return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
-	}
+	const num = (name: WindowNumberField) => windowNumber(name, field(name).value);
 
 	function readScreen(): Screen {
 		return {
-			width: Math.round(num('width', 1280, 200, 7680)),
-			height: Math.round(num('height', 800, 200, 4320)),
-			guiScaling: num('guiScaling', 1, 0.5, 42),
-			density: num('density', 1, 0.5, 4),
+			width: num('width'),
+			height: num('height'),
+			guiScaling: num('guiScaling'),
+			density: num('density'),
 		};
 	}
 
 	function readFullscreenBg(): Color {
 		const hex = field('fullscreenColor').value;
 		const c = (at: number) => Number.parseInt(hex.slice(at, at + 2), 16) || 0;
-		return { r: c(1), g: c(3), b: c(5), a: Math.round(num('fullscreenOpacity', 140, 0, 255)) };
+		return { r: c(1), g: c(3), b: c(5), a: num('fullscreenOpacity') };
 	}
 
 	function renderDiagnostics(list: Diagnostic[]) {
@@ -3079,7 +3195,10 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 			select(null, false);
 		}
 	}
-	editMode.addEventListener('change', applyEditMode);
+	editMode.addEventListener('change', () => {
+		applyEditMode();
+		scheduleSessionSave();
+	});
 
 	// ---- updates -----------------------------------------------------------------
 
@@ -3135,7 +3254,179 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		syncFormFields();
 		syncElementsPanel();
 		update();
+		scheduleSessionSave();
 	}
+
+	// ---- session & project files -------------------------------------------------
+
+	const projectFileInput = $<HTMLInputElement>('#project-file-input');
+	const saveProjectDialog = $<HTMLDialogElement>('#save-project-dialog');
+	const saveProjectForm = $<HTMLFormElement>('#save-project-form');
+	const projectNameInput = $<HTMLInputElement>('#project-name-input');
+	const projectFilenamePreview = $('#project-filename-preview');
+	const projectErrorDialog = $<HTMLDialogElement>('#project-error-dialog');
+	const projectErrorMessage = $('#project-error-message');
+	const resetSessionDialog = $<HTMLDialogElement>('#reset-session-dialog');
+	const openProjectDialog = $<HTMLDialogElement>('#open-project-dialog');
+
+	let projectName: string | undefined;
+	let savedFingerprint = DEFAULT_PROJECT_FINGERPRINT;
+	let persistReady = false;
+
+	function readWindowSettings(): FormspecWindowSettings {
+		return parseWindowSettings({
+			...readScreen(),
+			fullscreenColor: field('fullscreenColor').value,
+			fullscreenOpacity: num('fullscreenOpacity'),
+			backdrop: field('backdrop').value,
+		});
+	}
+
+	const currentFingerprint = () => projectFingerprint({ source: source.value, window: readWindowSettings() });
+
+	function syncPresetSelect() {
+		const preset = `${field('width').value}x${field('height').value}`;
+		const select = field('preset') as HTMLSelectElement;
+		const match = [...select.options].some((o) => o.value === preset);
+		select.value = match ? preset : 'custom';
+	}
+
+	function applyWindowSettings(win: FormspecWindowSettings) {
+		field('width').value = String(win.width);
+		field('height').value = String(win.height);
+		syncPresetSelect();
+		field('guiScaling').value = String(win.guiScaling);
+		field('density').value = String(win.density);
+		field('fullscreenColor').value = win.fullscreenColor;
+		field('fullscreenOpacity').value = String(win.fullscreenOpacity);
+		field('backdrop').value = win.backdrop;
+	}
+
+	function readSession(): FormspecSessionData {
+		return {
+			source: source.value,
+			...(projectName ? { projectName } : {}),
+			savedFingerprint,
+			window: readWindowSettings(),
+			editMode: editMode.checked,
+			actualSize: actualSize.checked,
+		};
+	}
+
+	const session = createSessionStore<FormspecSessionData>({
+		tool: FORMSPEC_TOOL,
+		format: FORMSPEC_SESSION_FORMAT,
+	});
+	session.bindFlush();
+
+	function scheduleSessionSave() {
+		if (persistReady) session.scheduleSave(readSession);
+	}
+
+	function isDefaultState(): boolean {
+		return !projectName && currentFingerprint() === DEFAULT_PROJECT_FINGERPRINT;
+	}
+
+	const hasUnsavedEdits = () => currentFingerprint() !== savedFingerprint;
+
+	function updateFilenamePreview() {
+		projectFilenamePreview.textContent = formspecProjectFilename(projectNameInput.value);
+	}
+
+	function showProjectError(message: string) {
+		projectErrorMessage.textContent = message;
+		projectErrorDialog.showModal();
+	}
+
+	$('#project-save').addEventListener('click', () => {
+		projectNameInput.value = projectName ?? '';
+		updateFilenamePreview();
+		saveProjectDialog.showModal();
+		projectNameInput.focus();
+		projectNameInput.select();
+	});
+	projectNameInput.addEventListener('input', updateFilenamePreview);
+	$('#save-project-cancel').addEventListener('click', () => saveProjectDialog.close());
+	saveProjectForm.addEventListener('submit', (e) => {
+		e.preventDefault();
+		const trimmed = projectNameInput.value.trim();
+		projectName = trimmed || undefined;
+		const json = serializeFormspecProjectFile(
+			{ source: source.value, window: readWindowSettings() },
+			projectName,
+		);
+		downloadTextFile(formspecProjectFilename(projectName), json);
+		savedFingerprint = currentFingerprint();
+		session.save(readSession());
+		saveProjectDialog.close();
+	});
+
+	function pickProjectFile() {
+		projectFileInput.value = '';
+		projectFileInput.click();
+	}
+	$('#project-open').addEventListener('click', () => {
+		if (hasUnsavedEdits()) openProjectDialog.showModal();
+		else pickProjectFile();
+	});
+	$('#open-project-confirm').addEventListener('click', () => {
+		openProjectDialog.close();
+		pickProjectFile();
+	});
+	projectFileInput.addEventListener('change', async () => {
+		const file = projectFileInput.files?.[0];
+		if (!file) return;
+		let text: string;
+		try {
+			text = await file.text();
+		} catch {
+			showProjectError('Could not read the selected file.');
+			return;
+		}
+		const result = parseFormspecProjectFile(text);
+		if (!result.ok) {
+			showProjectError(result.error);
+			return;
+		}
+		projectName = result.name ?? formspecProjectNameFromFilename(file.name);
+		if (result.data.window) applyWindowSettings(result.data.window);
+		selected = null;
+		anchor = null;
+		multi = null;
+		source.value = result.data.source;
+		sourceChanged();
+		savedFingerprint = currentFingerprint();
+		session.save(readSession());
+	});
+
+	function resetEditorState() {
+		persistReady = false;
+		session.clear();
+		projectName = undefined;
+		savedFingerprint = DEFAULT_PROJECT_FINGERPRINT;
+		selected = null;
+		anchor = null;
+		multi = null;
+		source.value = DEFAULT_FORMSPEC;
+		applyWindowSettings(DEFAULT_WINDOW_SETTINGS);
+		editMode.checked = true;
+		actualSize.checked = false;
+		applyEditMode();
+		sourceChanged();
+		persistReady = true;
+	}
+
+	$('#session-reset').addEventListener('click', () => {
+		if (isDefaultState()) {
+			resetEditorState();
+			return;
+		}
+		resetSessionDialog.showModal();
+	});
+	$('#reset-session-confirm').addEventListener('click', () => {
+		resetSessionDialog.close();
+		resetEditorState();
+	});
 
 	field('preset').addEventListener('change', () => {
 		const v = field('preset').value;
@@ -3145,22 +3436,24 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		field('height').value = h;
 	});
 	for (const name of ['width', 'height']) {
-		field(name).addEventListener('input', () => {
-			const preset = `${field('width').value}x${field('height').value}`;
-			const match = [...(field('preset') as HTMLSelectElement).options].some((o) => o.value === preset);
-			field('preset').value = match ? preset : 'custom';
-		});
+		field(name).addEventListener('input', syncPresetSelect);
 	}
 
 	const headerGroup = (t: EventTarget | null) =>
 		t instanceof HTMLElement ? (t.dataset.header as HeaderKey | 'bgcolor' | undefined) : undefined;
 	settings.addEventListener('input', (e) => {
-		if (!headerGroup(e.target)) update();
+		if (!headerGroup(e.target)) {
+			update();
+			scheduleSessionSave();
+		}
 	});
 	settings.addEventListener('change', (e) => {
 		const group = headerGroup(e.target);
 		if (group) commitGroup(group);
-		else update();
+		else {
+			update();
+			scheduleSessionSave();
+		}
 	});
 	// Enter in a field commits it (change) instead of submitting the page
 	settings.addEventListener('submit', (e) => e.preventDefault());
@@ -3181,7 +3474,10 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		fit();
 		draw();
 	};
-	actualSize.addEventListener('change', refit);
+	actualSize.addEventListener('change', () => {
+		refit();
+		scheduleSessionSave();
+	});
 	new ResizeObserver(refit).observe(preview);
 
 	for (const [key, url] of [
@@ -3197,10 +3493,21 @@ const DEFAULT_FORMSPEC = ['formspec_version[6]', 'size[8,6]'].join('\n');
 		img.src = url;
 	}
 
+	const savedSession = session.load();
+	if (savedSession) {
+		source.value = savedSession.source;
+		projectName = savedSession.projectName;
+		savedFingerprint = savedSession.savedFingerprint ?? DEFAULT_PROJECT_FINGERPRINT;
+		applyWindowSettings(savedSession.window);
+		editMode.checked = savedSession.editMode;
+		actualSize.checked = savedSession.actualSize;
+	}
+
 	const fontFace = new FontFace(FONT_FAMILY, `url(${arimoUrl})`);
 	document.fonts.add(fontFace);
 	applyEditMode();
 	sourceChanged();
+	persistReady = true;
 	fontFace.load().then(update, () => {
 		stats.textContent += '\nfont failed to load';
 	});

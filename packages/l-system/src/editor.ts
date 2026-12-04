@@ -1,5 +1,6 @@
 // The L-system editor's page controller. Expects the markup from Editor.astro.
 
+import { createSessionStore } from '@workbench/storage/session';
 import {
 	type BuiltFields,
 	defaultValues,
@@ -17,6 +18,14 @@ import {
 	toSpawnTreeSnippet,
 } from './lib/lua';
 import { randomSeed } from './lib/random';
+import {
+	CUSTOM_TEMPLATE,
+	isDefaultLSystemSession,
+	LSYSTEM_SESSION_FORMAT,
+	LSYSTEM_TOOL,
+	type LSystemSessionData,
+	type OutputMode,
+} from './lib/session';
 import {
 	DEFAULT_TREEDEF,
 	TRUNK_TYPES,
@@ -50,16 +59,17 @@ export function mountEditor(): void {
 	const worker = createGeneratorWorker();
 	const send = (req: WorkerRequest) => worker.postMessage(req);
 
-	let outputMode: 'spawn' | 'decoration' = 'spawn';
+	let outputMode: OutputMode = 'spawn';
 	let requestId = 0;
 	/** Generation shown in the viewer */
 	let shownGeneration = -1;
 	let recenterNext = true;
+	let persistReady = false;
 
 	// ---- builder state ---------------------------------------------------------
 
 	/** The "Custom" tree type: the user's own rules */
-	const CUSTOM = 'custom';
+	const CUSTOM = CUSTOM_TEMPLATE;
 
 	interface BuilderState {
 		/** A template id, or CUSTOM */
@@ -368,6 +378,36 @@ export function mountEditor(): void {
 			colors[el.dataset.color as NodeKind] = el.value;
 		}
 		return colors;
+	}
+
+	function writeColors(colors: Partial<NodeColors>) {
+		for (const el of $$<HTMLInputElement>('[data-color]')) {
+			const kind = el.dataset.color as NodeKind;
+			el.value = colors[kind] ?? DEFAULT_COLORS[kind];
+		}
+	}
+
+	function readSession(): LSystemSessionData {
+		return {
+			def: readForm(),
+			builder: {
+				template: builder.template,
+				values: builder.values,
+				custom: builder.custom,
+			},
+			colors: readColors(),
+			outputMode,
+		};
+	}
+
+	const session = createSessionStore<LSystemSessionData>({
+		tool: LSYSTEM_TOOL,
+		format: LSYSTEM_SESSION_FORMAT,
+	});
+	session.bindFlush();
+
+	function scheduleSessionSave() {
+		if (persistReady) session.scheduleSave(readSession);
 	}
 
 	// ---- URL hash sharing ------------------------------------------------------
@@ -865,12 +905,14 @@ export function mountEditor(): void {
 		requestId++;
 		busyEl.classList.remove('hidden');
 		send({ type: 'generate', id: requestId, def, options: {} });
+		scheduleSessionSave();
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function scheduleUpdate() {
 		clearTimeout(timer);
 		timer = setTimeout(update, 120);
+		scheduleSessionSave();
 	}
 
 	// ---- wiring ------------------------------------------------------------------
@@ -887,6 +929,7 @@ export function mountEditor(): void {
 			return;
 		if (target.dataset.color) {
 			viewer.setColors(readColors());
+			scheduleSessionSave();
 			return;
 		}
 		if (ruleAndGrowthFields.has(target.name)) rulesEdited();
@@ -928,11 +971,16 @@ export function mountEditor(): void {
 		});
 	}
 
+	function setOutputMode(mode: OutputMode) {
+		outputMode = mode;
+		for (const t of $$<HTMLButtonElement>('[data-output]')) {
+			t.classList.toggle('tab-active', t.dataset.output === mode);
+		}
+	}
+
 	for (const tab of $$<HTMLButtonElement>('[data-output]')) {
 		tab.addEventListener('click', () => {
-			outputMode = tab.dataset.output as typeof outputMode;
-			for (const t of $$('[data-output]'))
-				t.classList.toggle('tab-active', t === tab);
+			setOutputMode(tab.dataset.output as OutputMode);
 			update();
 		});
 	}
@@ -974,21 +1022,74 @@ export function mountEditor(): void {
 		if (ignored.length) console.info('Ignored fields on import:', ignored);
 	});
 
+	const resetDialog = $<HTMLDialogElement>('#reset-session-dialog');
+	function resetEditorState() {
+		clearTimeout(timer);
+		persistReady = false;
+		session.clear();
+		builder.template = TEMPLATES[0].id;
+		builder.values = {};
+		builder.custom = null;
+		builder.origin = null;
+		builder.lastBuilt = null;
+		recenterNext = true;
+		setOutputMode('spawn');
+		writeForm(DEFAULT_TREEDEF);
+		writeColors(DEFAULT_COLORS);
+		applyBuilder();
+		renderBuilder();
+		viewer.setColors(readColors());
+		update();
+		persistReady = true;
+	}
+	$('#session-reset').addEventListener('click', () => {
+		if (isDefaultLSystemSession(readSession(), DEFAULT_COLORS)) {
+			resetEditorState();
+		} else {
+			resetDialog.showModal();
+		}
+	});
+	$('#reset-session-confirm').addEventListener('click', () => {
+		resetDialog.close();
+		resetEditorState();
+	});
+
 	// ---- init --------------------------------------------------------------------
 
 	const shared =
 		location.hash.length > 1 ? decodeState(location.hash.slice(1)) : null;
-	writeForm(shared?.def ?? DEFAULT_TREEDEF);
-	if (shared && (!shared.builder || shared.builder.template === CUSTOM)) {
-		builder.template = CUSTOM;
-		builder.custom = readRuleFields();
-	} else if (shared?.builder) {
-		builder.template = getTemplate(shared.builder.template).id;
-		builder.values[builder.template] = shared.builder.values;
+	const savedSession = session.load();
+
+	if (savedSession) {
+		writeColors(savedSession.colors);
+		setOutputMode(savedSession.outputMode);
+		Object.assign(builder.values, savedSession.builder.values);
+		builder.custom = savedSession.builder.custom;
 	}
+
+	if (shared) {
+		writeForm(shared.def);
+		if (!shared.builder || shared.builder.template === CUSTOM) {
+			builder.template = CUSTOM;
+			builder.custom = readRuleFields();
+		} else {
+			builder.template = getTemplate(shared.builder.template).id;
+			builder.values[builder.template] = shared.builder.values;
+		}
+	} else if (savedSession) {
+		writeForm(savedSession.def);
+		builder.template = savedSession.builder.template;
+		if (builder.template === CUSTOM && !builder.custom) {
+			builder.custom = readRuleFields();
+		}
+	} else {
+		writeForm(DEFAULT_TREEDEF);
+	}
+
 	applyBuilder();
 	renderBuilder();
 	viewer.setColors(readColors());
 	inspectEl.innerHTML = IDLE_HINT;
 	update();
+	persistReady = true;
 }

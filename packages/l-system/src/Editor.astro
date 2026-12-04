@@ -12,6 +12,7 @@ import Link from '@lucide/astro/icons/link';
 import LocateFixed from '@lucide/astro/icons/locate-fixed';
 import Palette from '@lucide/astro/icons/palette';
 import Pencil from '@lucide/astro/icons/pencil';
+import RotateCcw from '@lucide/astro/icons/rotate-ccw';
 import Shrub from '@lucide/astro/icons/shrub';
 import SlidersHorizontal from '@lucide/astro/icons/sliders-horizontal';
 import TreeDeciduous from '@lucide/astro/icons/tree-deciduous';
@@ -100,11 +101,15 @@ const mobileTabs = [
 	<Fragment slot="toolbar-actions">
 		<button type="button" id="import-open" class="btn btn-sm">
 			<FileInput size={16} aria-hidden="true" />
-			<span class="hidden sm:inline">Import Lua</span>
+			<span class="sr-only sm:not-sr-only">Import Lua</span>
 		</button>
 		<button type="button" id="share" class="btn btn-sm">
 			<Link size={16} aria-hidden="true" />
-			<span class="hidden sm:inline">Copy link</span>
+			<span class="sr-only sm:not-sr-only">Copy link</span>
+		</button>
+		<button type="button" id="session-reset" class="btn btn-ghost btn-sm" title="Reset to default tree">
+			<RotateCcw size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Reset</span>
 		</button>
 	</Fragment>
 
@@ -531,6 +536,20 @@ const mobileTabs = [
 			<div class="modal-action">
 				<form method="dialog"><button type="submit" class="btn btn-ghost">Cancel</button></form>
 				<button type="button" id="import-apply" class="btn btn-primary">Import</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
+	<dialog id="reset-session-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Reset tree?</h3>
+			<p class="text-base-content/70 text-sm">
+				This clears the current session and restores the default tree and preview colors.
+			</p>
+			<div class="modal-action">
+				<form method="dialog"><button type="submit" class="btn btn-ghost">Cancel</button></form>
+				<button type="button" id="reset-session-confirm" class="btn btn-error">Reset</button>
 			</div>
 		</div>
 		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>

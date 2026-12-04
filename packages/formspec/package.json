@@ -12,7 +12,9 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@workbench/ui": "*"
+		"@workbench/storage": "*",
+		"@workbench/ui": "*",
+		"zod": "^4.6.7"
 	},
 	"peerDependencies": {
 		"@lucide/astro": "^1.77.0",
