@@ -1406,7 +1406,10 @@ export function layoutFormspec(
 	const runPass = (
 		scrollOffsets: ReadonlyMap<number, { dx: number; dy: number }>,
 		barOverrides: ReadonlyMap<number, ScrollbarLayout>,
-	): (ElementLayout | null)[] => {
+	): {
+		elements: (ElementLayout | null)[];
+		origins: ({ x: number; y: number } | null)[];
+	} => {
 		let scrollClip: Rect | null = null;
 		const withScroll = (r: Rect) => (scrollClip ? intersect(r, scrollClip) : r);
 		const clipNow = () => withScroll(formClip);
