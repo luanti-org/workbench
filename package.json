@@ -9,11 +9,16 @@
 		"packages/*"
 	],
 	"scripts": {
+		"fetch-flint": "node packages/convert/scripts/fetch-flint.mjs",
+		"predev": "npm run fetch-flint --silent",
 		"dev": "astro dev",
+		"prebuild": "npm run fetch-flint --silent",
 		"build": "astro build",
 		"preview": "astro preview",
 		"astro": "astro",
+		"precheck": "npm run fetch-flint --silent",
 		"check": "astro check",
+		"pretest": "npm run fetch-flint --silent",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"lint": "biome check .",
@@ -21,6 +26,7 @@
 	},
 	"dependencies": {
 		"@lucide/astro": "^1.77.0",
+		"@workbench/convert": "*",
 		"@workbench/formspec": "*",
 		"@workbench/l-system": "*",
 		"@workbench/ui": "*",

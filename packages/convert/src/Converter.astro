@@ -1,0 +1,167 @@
+---
+import Download from '@lucide/astro/icons/download';
+import ExternalLink from '@lucide/astro/icons/external-link';
+import File from '@lucide/astro/icons/file';
+import RefreshCw from '@lucide/astro/icons/refresh-cw';
+import Upload from '@lucide/astro/icons/upload';
+import X from '@lucide/astro/icons/x';
+import { ACCEPT } from './lib/formats';
+
+const FLINT = 'https://github.com/luanti-org/flint';
+const FLINT_DOCS = 'https://docs.luanti.org/for-creators/flint/convert/';
+
+const conversions = [
+	{ from: '.b3d, .x', to: '.glb (recommended), .gltf', what: 'Models to glTF' },
+	{
+		from: '.obj',
+		to: '.lua',
+		what: 'A model to a node box, optionally scaled',
+	},
+	{ from: '.tr', to: '.po', what: 'Translations to gettext' },
+	{
+		from: '.mts, .we, .lua, .zip',
+		to: 'any of those',
+		what: 'Schematics: Luanti, WorldEdit, aaschems and Blockexchange',
+	},
+];
+---
+
+<div class="mx-auto max-w-3xl">
+	<h1 class="mb-2 text-3xl font-bold">Convert</h1>
+	<p class="text-base-content/80 mb-6 text-lg">
+		Convert models, node boxes, translations and schematics for Luanti mods. Files are converted
+		in your browser with <code>flint convert</code> from <a
+			href={FLINT}
+			class="link"
+			target="_blank"
+			rel="noopener">flint</a
+		>, and never leave your computer.
+	</p>
+
+	<label
+		id="convert-drop"
+		class="border-base-300 bg-base-200/50 hover:border-primary rounded-box flex cursor-pointer flex-col items-center gap-2 border-2 border-dashed p-8 text-center transition data-[dragging]:border-primary data-[dragging]:bg-primary/10"
+	>
+		<Upload size={28} aria-hidden="true" class="text-primary" />
+		<span class="font-semibold">Drop files here, or click to choose</span>
+		<span class="text-base-content/60 text-sm">{ACCEPT.replaceAll(',', ' ')}</span>
+		<input id="convert-input" type="file" multiple accept={ACCEPT} class="sr-only" />
+	</label>
+
+	<div id="convert-rejected" role="alert" class="alert alert-warning alert-soft mt-4 hidden text-sm">
+	</div>
+
+	<div id="convert-toolbar" class="mt-6 mb-3 hidden items-center justify-between gap-2">
+		<h2 class="text-xl font-semibold">Files</h2>
+		<div class="flex gap-2">
+			<button type="button" id="convert-clear" class="btn btn-ghost btn-sm">Clear</button>
+			<button type="button" id="convert-all" class="btn btn-primary btn-sm">
+				<RefreshCw size={16} aria-hidden="true" />
+				Convert all
+			</button>
+		</div>
+	</div>
+
+	<ul id="convert-list" class="grid gap-3"></ul>
+
+	<template id="convert-row">
+		<li class="card card-border bg-base-100">
+			<div class="card-body gap-3 p-4">
+				<div class="flex min-w-0 items-center gap-2">
+					<File size={18} aria-hidden="true" class="text-base-content/60 shrink-0" />
+					<span data-name class="truncate font-mono text-sm font-semibold"></span>
+					<span data-size class="text-base-content/60 shrink-0 text-xs"></span>
+					<button
+						type="button"
+						data-remove
+						class="btn btn-ghost btn-xs btn-square ml-auto"
+						aria-label="Remove file"
+						title="Remove file"
+					>
+						<X size={16} aria-hidden="true" />
+					</button>
+				</div>
+
+				<div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+					<label class="flex flex-col gap-1">
+						<span class="text-base-content/70 text-xs">Convert to</span>
+						<select data-format class="select select-sm w-full"></select>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="text-base-content/70 text-xs" data-name-label>Output name</span>
+						<span class="input input-sm w-full">
+							<input data-stem type="text" spellcheck="false" class="grow" />
+							<span data-ext class="text-base-content/60"></span>
+						</span>
+					</label>
+					<label data-scale-field class="hidden flex-col gap-1">
+						<span class="text-base-content/70 text-xs">Scale</span>
+						<input
+							data-scale
+							type="text"
+							inputmode="decimal"
+							placeholder="1"
+							class="input input-sm w-24"
+						/>
+					</label>
+				</div>
+
+				<div class="flex flex-wrap items-center gap-2">
+					<button type="button" data-convert class="btn btn-primary btn-sm">Convert</button>
+					<a data-download class="btn btn-success btn-sm hidden">
+						<Download size={16} aria-hidden="true" />
+						<span data-download-label>Download</span>
+					</a>
+					<span data-status class="text-base-content/60 text-sm"></span>
+				</div>
+
+				<div data-error role="alert" class="alert alert-error alert-soft hidden text-sm whitespace-pre-wrap"></div>
+				<div data-warnings role="status" class="alert alert-warning alert-soft hidden text-sm">
+					<ul class="list-inside list-disc"></ul>
+				</div>
+			</div>
+		</li>
+	</template>
+
+	<section class="mt-12">
+		<h2 class="mb-3 text-xl font-semibold">Inputs/Outputs</h2>
+		<div class="overflow-x-auto">
+			<table class="table-sm table">
+				<thead>
+					<tr><th>From</th><th>To</th><th></th></tr>
+				</thead>
+				<tbody>
+					{
+						conversions.map(({ from, to, what }) => (
+							<tr>
+								<td class="font-mono whitespace-nowrap">{from}</td>
+								<td class="font-mono">{to}</td>
+								<td class="text-base-content/70">{what}</td>
+							</tr>
+						))
+					}
+				</tbody>
+			</table>
+		</div>
+		<ul class="text-base-content/80 mt-4 list-inside list-disc space-y-1 text-sm">
+			<li>
+				Translation files must be named <code>&lt;textdomain&gt;.&lt;lang&gt;.tr</code>, like
+				<code>mymod.de.tr</code>; flint reads the domain and language from the name.
+			</li>
+			<li>
+				A schematic's output name becomes its name inside the file. Converting a schematic to its
+				own format renames it.
+			</li>
+		</ul>
+		<a href={FLINT_DOCS} target="_blank" rel="noopener" class="btn btn-outline btn-sm mt-4">
+			flint's convert documentation
+			<ExternalLink size={14} aria-hidden="true" />
+		</a>
+	</section>
+</div>
+
+<script>
+	import { mountConverter } from './page';
+
+	mountConverter();
+</script>

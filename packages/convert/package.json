@@ -1,0 +1,28 @@
+{
+	"name": "@workbench/convert",
+	"private": true,
+	"type": "module",
+	"description": "Converts Luanti mod files in the browser with flint convert (WebAssembly): an Astro component for the page, and framework-free format logic in lib/",
+	"flint": {
+		"tag": "dev"
+	},
+	"exports": {
+		"./Converter.astro": "./src/Converter.astro",
+		"./lib/*": "./src/lib/*.ts"
+	},
+	"scripts": {
+		"fetch-flint": "node scripts/fetch-flint.mjs",
+		"pretest": "node scripts/fetch-flint.mjs",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@workbench/ui": "*"
+	},
+	"peerDependencies": {
+		"@lucide/astro": "^1.77.0",
+		"astro": "^7.4.13"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.7"
+	}
+}

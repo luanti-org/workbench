@@ -1,0 +1,3 @@
+# flint-convert-wasm, unpacked by scripts/fetch-flint.mjs
+vendor/
+.vendor-tmp-*/

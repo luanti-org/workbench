@@ -2,6 +2,7 @@
 import BookOpen from '@lucide/astro/icons/book-open';
 import Box from '@lucide/astro/icons/box';
 import Boxes from '@lucide/astro/icons/boxes';
+import FileCog from '@lucide/astro/icons/file-cog';
 import LayoutTemplate from '@lucide/astro/icons/layout-template';
 import Monitor from '@lucide/astro/icons/monitor';
 import MountainSnow from '@lucide/astro/icons/mountain-snow';
@@ -64,6 +65,13 @@ const tools: {
 		icon: Sprout,
 		href: '/l-system/editor',
 		docsHref: '/l-system',
+	},
+	{
+		name: 'Converter',
+		description:
+			'Convert models to glTF, .obj to node boxes, .tr to .po, and between schematic formats.',
+		icon: FileCog,
+		href: '/convert',
 	},
 ];
 ---
