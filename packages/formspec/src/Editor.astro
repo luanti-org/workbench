@@ -630,6 +630,7 @@ const vecHeaders = [
 							<span id="props-fld-name-conflict" class="text-warning hidden text-xs">
 								Another element also uses this name.
 							</span>
+							<span id="props-fld-name-hint" class="text-base-content/60 text-xs"></span>
 						</label>
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Label</span>
@@ -2265,7 +2266,9 @@ const vecHeaders = [
 			propsFldNameConflict.classList.toggle('hidden', !el.name || !dupNames.has(el.name));
 			propsFldNameHint.textContent = isArea
 				? 'Leave empty for a read-only multi-line label.'
-				: 'Required: the name identifies the value sent to the server.';
+				: isPwd
+					? 'Required: the name identifies the value sent to the server.'
+					: 'Leave empty for a read-only label.';
 			propField('fldLabel').value = el.label;
 			propsFldDefault.classList.toggle('hidden', isPwd || isArea);
 			propsFldDefault.classList.toggle('flex', !isPwd && !isArea);

@@ -92,6 +92,14 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 					end: range.end,
 				});
 			}
+		} else if (el.type === 'textarea' && !el.name && !el.label && !el.default) {
+			diagnostics.push({
+				level: 'warning',
+				message:
+					'textarea: empty name with no label or default renders nothing',
+				start: range.start,
+				end: range.end,
+			});
 		} else if (el.type === 'set_focus' && !el.name) {
 			diagnostics.push({
 				level: 'error',
