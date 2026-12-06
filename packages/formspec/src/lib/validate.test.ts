@@ -134,6 +134,14 @@ describe('scroll_container validation', () => {
 			'tabheader: current_tab 5 is outside 1..2',
 		]);
 	});
+
+	it('validates dropdown name and selected_idx bounds', () => {
+		expect(messages('dropdown[0,0;3;;One,Two;5]')).toEqual([
+			'dropdown: element name is empty',
+			'dropdown: selected_idx 5 is outside 0..2',
+		]);
+		expect(messages('dropdown[0,0;3;dd;One,Two;0]')).toEqual([]);
+	});
 });
 
 describe('diagnosticSeverity and diagnosticSummary', () => {

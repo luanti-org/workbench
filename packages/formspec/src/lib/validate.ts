@@ -19,7 +19,8 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 			el.type === 'textlist' ||
 			el.type === 'checkbox' ||
 			el.type === 'scrollbar' ||
-			el.type === 'tabheader'
+			el.type === 'tabheader' ||
+			el.type === 'dropdown'
 		) {
 			if (!el.name) {
 				diagnostics.push({
@@ -37,6 +38,19 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 				diagnostics.push({
 					level: 'warning',
 					message: `tabheader: current_tab ${el.currentTab} is outside 1..${el.captions.length}`,
+					start: range.start,
+					end: range.end,
+				});
+			}
+			if (
+				el.type === 'dropdown' &&
+				el.selected !== undefined &&
+				el.items.length > 0 &&
+				(el.selected < 0 || el.selected > el.items.length)
+			) {
+				diagnostics.push({
+					level: 'warning',
+					message: `dropdown: selected_idx ${el.selected} is outside 0..${el.items.length}`,
 					start: range.start,
 					end: range.end,
 				});

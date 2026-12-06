@@ -4,6 +4,8 @@ import { type FontMetrics, placeGlyphs } from './font';
 import {
 	type ButtonLayout,
 	type CheckboxLayout,
+	type DropdownLayout,
+	type DropdownListLayout,
 	type FieldLayout,
 	intersect,
 	type LabelLayout,
@@ -333,6 +335,57 @@ function drawTabheader(
 		}
 	}
 }
+function drawDropdown(
+	ctx: CanvasRenderingContext2D,
+	layout: Layout,
+	d: DropdownLayout,
+	focused: boolean,
+	pressed: boolean,
+) {
+	if (d.clip.x2 <= d.clip.x1 || d.clip.y2 <= d.clip.y1) return;
+	sunkenPane(ctx, d.rect, d.clip, SKIN.HIGH_LIGHT_3D);
+	if (focused) fill(ctx, SKIN.HIGH_LIGHT, d.text.rect, d.clip);
+	drawTextBlock(ctx, layout.font, d.text, SKIN.BUTTON_TEXT);
+	const scale = skinScale(layout.screen);
+	const k = Math.max(Math.floor(scale), 1);
+	buttonPane(
+		ctx,
+		d.buttonRect,
+		d.clip,
+		buttonColors(pressed ? 'pressed' : 'default'),
+		pressed,
+	);
+	drawArrowSprite(
+		ctx,
+		d.buttonRect,
+		d.clip,
+		ARROW_SPRITES.down,
+		SKIN.WINDOW_SYMBOL,
+		k,
+	);
+}
+
+function drawDropdownList(
+	ctx: CanvasRenderingContext2D,
+	layout: Layout,
+	list: DropdownListLayout,
+) {
+	if (list.clip.x2 <= list.clip.x1 || list.clip.y2 <= list.clip.y1) return;
+	sunkenPane(ctx, list.rect, list.clip, SKIN.HIGH_LIGHT_3D);
+	for (const row of list.rows) {
+		if (row.highlighted) fill(ctx, SKIN.HIGH_LIGHT, row.rect, list.clientClip);
+		drawTextBlock(ctx, layout.font, row.text, SKIN.BUTTON_TEXT);
+	}
+	if (list.scrollbar) {
+		drawScrollbar(
+			ctx,
+			list.scrollbar,
+			list.scrollbarClip,
+			skinScale(layout.screen),
+		);
+	}
+}
+
 function drawTextBlock(
 	ctx: CanvasRenderingContext2D,
 	font: FontMetrics,
@@ -632,6 +685,7 @@ export function renderFormspec(
 
 	const focused =
 		options.focused === undefined ? layout.initialFocus : options.focused;
+	let openList: DropdownListLayout | null = null;
 	for (const i of layout.drawOrder) {
 		const el = layout.elements[i];
 		if (el?.kind === 'button')
@@ -646,7 +700,16 @@ export function renderFormspec(
 		else if (el?.kind === 'scrollbar')
 			drawScrollbar(ctx, el.scrollbar, el.clip, skinScale(layout.screen));
 		else if (el?.kind === 'tabheader') drawTabheader(ctx, layout, el);
-		else if (el?.kind === 'checkbox')
+		else if (el?.kind === 'dropdown') {
+			drawDropdown(
+				ctx,
+				layout,
+				el,
+				i === focused,
+				options.buttonState?.(i) === 'pressed' || el.list !== null,
+			);
+			if (el.list) openList = el.list;
+		} else if (el?.kind === 'checkbox')
 			drawCheckbox(
 				ctx,
 				layout.font,
@@ -656,6 +719,7 @@ export function renderFormspec(
 				options.checkboxIcons,
 			);
 	}
+	if (openList) drawDropdownList(ctx, layout, openList);
 	if (options.tooltip) {
 		drawTooltip(
 			ctx,

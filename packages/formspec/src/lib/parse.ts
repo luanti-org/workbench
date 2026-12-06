@@ -273,6 +273,23 @@ export interface TabheaderElement {
 	drawBorder?: boolean;
 }
 
+/** dropdown[X,Y;W[,H];name;item1,item2,...;selected_idx[;index_event]] */
+export interface DropdownElement {
+	type: 'dropdown';
+	x: number;
+	y: number;
+	w: number;
+	/** Undefined when only W is given (defaults to 1 in real coordinates) */
+	h?: number;
+	name: string;
+	/** Unescaped items */
+	items: string[];
+	/** 1-based selected index (0 for none); undefined when empty */
+	selected?: number;
+	/** Undefined when the 6th argument is omitted */
+	indexEvent?: boolean;
+}
+
 /** Anything the preview does not model, kept verbatim for serializing */
 export interface RawElement {
 	type: 'raw';
@@ -298,6 +315,7 @@ export type Element =
 	| ScrollbarElement
 	| ScrollbarOptionsElement
 	| TabheaderElement
+	| DropdownElement
 	| RawElement;
 
 export interface Formspec {
@@ -362,6 +380,7 @@ const SUPPORTED = new Set([
 	'scrollbar',
 	'scrollbaroptions',
 	'tabheader',
+	'dropdown',
 ]);
 
 const HEADER_ELEMENTS = new Set([
@@ -934,6 +953,44 @@ function parseTabheader(p: Parser, body: string): boolean {
 	return true;
 }
 
+function parseDropdown(p: Parser, body: string): boolean {
+	const args = p.args('dropdown', body, 5, 6);
+	if (!args) return false;
+	const pos = p.vec2('dropdown', 'position', args[0]);
+	if (!pos) return false;
+	const g = splitEscaped(args[1], ',');
+	let w: number;
+	let h: number | undefined;
+	if (g.length === 1) {
+		w = atof(g[0]);
+	} else if (g.length === 2) {
+		w = atof(g[0]);
+		h = atof(g[1]);
+	} else {
+		p.report(
+			'error',
+			`dropdown: invalid size "${args[1]}", expected W or W,H; skipped`,
+		);
+		return false;
+	}
+	const items = args[3]
+		? splitEscaped(args[3], ',').map((item) => unescapeString(item))
+		: [];
+	const el: DropdownElement = {
+		type: 'dropdown',
+		x: pos.x,
+		y: pos.y,
+		w,
+		name: args[2],
+		items,
+	};
+	if (h !== undefined) el.h = h;
+	if (args[4] !== '') el.selected = atoi(args[4]);
+	if (args.length >= 6) el.indexEvent = isYes(args[5]);
+	p.push(el);
+	return true;
+}
+
 function parseBodyElement(p: Parser, text: string) {
 	if (!text) return;
 	if (versionOf(text) !== null) {
@@ -970,6 +1027,7 @@ function parseBodyElement(p: Parser, text: string) {
 	else if (name === 'scrollbaroptions')
 		handled = parseScrollBarOptions(p, body);
 	else if (name === 'tabheader') handled = parseTabheader(p, body);
+	else if (name === 'dropdown') handled = parseDropdown(p, body);
 	else if (name === 'container_end' || name === 'scroll_container_end') {
 		p.push(
 			name === 'container_end'

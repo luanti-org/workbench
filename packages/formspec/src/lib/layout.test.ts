@@ -3,6 +3,7 @@ import { textDimension } from './font';
 import {
 	alignedSides,
 	calculateImgsize,
+	dropdownListHitAt,
 	editBox,
 	editElementAt,
 	elementAt,
@@ -949,6 +950,75 @@ describe('tabheader', () => {
 			expect(th2.activeIndex).toBe(5);
 			expect(th2.scrollIndex).toBe(3);
 			expect(th2.scrollLeft?.enabled).toBe(true);
+		}
+	});
+});
+
+describe('dropdown', () => {
+	it('defaults height to 1 unit when only W is given and resolves selection', () => {
+		const src =
+			'formspec_version[6]size[8,6]dropdown[1,1;3;dd;One,Two,Three;2]';
+		const l = layoutFormspec(parseFormspec(src).formspec, screen(800, 600));
+		const dd = l.elements[0];
+		expect(dd?.kind).toBe('dropdown');
+		if (dd?.kind === 'dropdown') {
+			expect(dd.rect.x2 - dd.rect.x1).toBe(
+				Math.trunc(Math.fround(3 * l.imgsize)),
+			);
+			expect(dd.rect.y2 - dd.rect.y1).toBe(l.imgsize);
+			expect(dd.selectedIndex).toBe(1);
+			expect(dd.text.text).toBe('Two');
+			expect(dd.list).toBeNull();
+			expect(elementAt(l, dd.rect.x1 + 5, dd.rect.y1 + 5)).toBe(0);
+		}
+	});
+
+	it('treats selected_idx=0 as no selection and supports open popup list with scrollbar', () => {
+		const items = Array.from({ length: 8 }, (_, i) => `Item ${i + 1}`).join(
+			',',
+		);
+		const src = `formspec_version[6]size[8,6]dropdown[1,1;3,0.8;dd;${items};0]`;
+		const fs = parseFormspec(src).formspec;
+		const closed = layoutFormspec(fs, screen(800, 600));
+		const d0 = closed.elements[0];
+		expect(d0?.kind === 'dropdown' && d0.selectedIndex).toBe(-1);
+		expect(d0?.kind === 'dropdown' && d0.text.text).toBe('');
+
+		const opened = layoutFormspec(fs, screen(800, 600), {
+			openDropdown: 0,
+			dropdownSelected: new Map([[0, 2]]),
+			dropdownHoveredRow: 3,
+		});
+		const d1 = opened.elements[0];
+		expect(d1?.kind).toBe('dropdown');
+		if (d1?.kind === 'dropdown') {
+			expect(d1.selectedIndex).toBe(2);
+			expect(d1.text.text).toBe('Item 3');
+			expect(d1.list).not.toBeNull();
+			if (d1.list) {
+				expect(d1.list.rect.y1).toBe(d1.rect.y2);
+				expect(d1.list.rows.length).toBe(5);
+				expect(d1.list.rows[3].highlighted).toBe(true);
+				expect(d1.list.scrollbar).not.toBeNull();
+				const r1 = d1.list.rows[1].rect;
+				expect(dropdownListHitAt(d1.list, r1.x1 + 5, r1.y1 + 5)).toEqual({
+					kind: 'row',
+					index: 1,
+				});
+			}
+		}
+	});
+
+	it('flips popup list above when it would overflow the bottom of the screen', () => {
+		const src =
+			'formspec_version[6]size[8,6]position[0.5,1]anchor[0.5,1]dropdown[1,5;3,1;dd;A,B,C,D,E;1]';
+		const l = layoutFormspec(parseFormspec(src).formspec, screen(800, 600), {
+			openDropdown: 0,
+		});
+		const dd = l.elements[0];
+		expect(dd?.kind).toBe('dropdown');
+		if (dd?.kind === 'dropdown' && dd.list) {
+			expect(dd.list.rect.y2).toBe(dd.rect.y1);
 		}
 	});
 });

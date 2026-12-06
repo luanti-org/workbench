@@ -15,6 +15,7 @@ import {
 	type ButtonElement,
 	type CheckboxElement,
 	type ContainerElement,
+	type DropdownElement,
 	type Element,
 	type FieldElement,
 	type Formspec,
@@ -203,6 +204,34 @@ export interface TabheaderLayout {
 	drawBorder: boolean;
 }
 
+export interface DropdownListRow {
+	index: number;
+	rect: Rect;
+	highlighted: boolean;
+	text: TextBlock;
+}
+
+export interface DropdownListLayout {
+	rect: Rect;
+	clip: Rect;
+	rowHeight: number;
+	rows: DropdownListRow[];
+	clientClip: Rect;
+	scrollbar: ScrollbarLayout | null;
+	scrollbarClip: Rect;
+}
+
+export interface DropdownLayout {
+	kind: 'dropdown';
+	element: DropdownElement;
+	rect: Rect;
+	clip: Rect;
+	buttonRect: Rect;
+	text: TextBlock;
+	selectedIndex: number;
+	list: DropdownListLayout | null;
+}
+
 /** Draws nothing; `members` are the elements it offsets, container_end excluded */
 export interface ContainerLayout {
 	kind: 'container';
@@ -225,6 +254,7 @@ export type ElementLayout =
 	| AreaTooltipLayout
 	| ScrollbarElementLayout
 	| TabheaderLayout
+	| DropdownLayout
 	| ContainerLayout;
 
 export interface Layout {
@@ -891,6 +921,7 @@ function resolveInitialFocus(
 		else if (el.type === 'textlist' && el.name === targetName) focused = i;
 		else if (el.type === 'checkbox' && el.name === targetName) focused = i;
 		else if (el.type === 'scrollbar' && el.name === targetName) focused = i;
+		else if (el.type === 'dropdown' && el.name === targetName) focused = i;
 	}
 	if (focused !== null) return focused;
 
@@ -967,6 +998,12 @@ export interface LayoutOptions {
 	activeTab?: ReadonlyMap<number, number>;
 	/** First visible tab index per tabheader element index */
 	tabScroll?: ReadonlyMap<number, number>;
+	/** Selected item override (0-based, or -1) per dropdown element index */
+	dropdownSelected?: ReadonlyMap<number, number>;
+	/** Index of the currently open dropdown in View mode */
+	openDropdown?: number | null;
+	/** Hovered 0-based row index inside the open dropdown list */
+	dropdownHoveredRow?: number | null;
 	/** Fullscreen bg from formspec_fullscreen_bg_opacity / _color */
 	fullscreenBg?: Color;
 	measure?: MeasureChar;
@@ -1103,6 +1140,177 @@ function layoutTabheader(
 			? { rect: rightRect, enabled: needRightScroll }
 			: null,
 		drawBorder: el.drawBorder !== false,
+	};
+}
+
+const DROPDOWN_MAX_ROWS = 5;
+
+function layoutDropdown(
+	el: DropdownElement,
+	imgsize: number,
+	font: FontMetrics,
+	screen: Screen,
+	form: Rect,
+	clip: Rect,
+	screenRect: Rect,
+	selectedOverride?: number,
+	isOpen = false,
+	hoveredRow?: number | null,
+	listScroll?: number,
+): DropdownLayout {
+	const x = Math.trunc(f(f(el.x) * imgsize));
+	const y = Math.trunc(f(f(el.y) * imgsize));
+	const w = Math.trunc(f(f(el.w) * imgsize));
+	const h = Math.trunc(f(f(el.h ?? 1) * imgsize));
+	const rect: Rect = {
+		x1: form.x1 + x,
+		y1: form.y1 + y,
+		x2: form.x1 + x + w,
+		y2: form.y1 + y + h,
+	};
+	const elClip = intersect(rect, clip);
+	const btnW = scrollbarWidth(skinScale(screen));
+	const buttonRect: Rect = {
+		x1: rect.x2 - btnW - 2,
+		y1: rect.y1 + 2,
+		x2: rect.x2 - 2,
+		y2: rect.y2 - 2,
+	};
+	const textRect: Rect = {
+		x1: rect.x1 + 2,
+		y1: rect.y1 + 2,
+		x2: rect.x2 - (btnW + 2),
+		y2: rect.y2 - 2,
+	};
+
+	let selectedIndex = el.items.length > 0 ? 0 : -1;
+	if (selectedOverride !== undefined) {
+		selectedIndex =
+			selectedOverride >= -1 && selectedOverride < el.items.length
+				? selectedOverride
+				: -1;
+	} else if (el.selected !== undefined) {
+		const idx = el.selected - 1;
+		if (idx >= -1 && idx < el.items.length) selectedIndex = idx;
+	}
+	const selectedText =
+		selectedIndex >= 0 && selectedIndex < el.items.length
+			? el.items[selectedIndex]
+			: '';
+
+	let list: DropdownListLayout | null = null;
+	if (isOpen) {
+		const rowHeight = Math.max(textDimension(font, 'A').height + 4, 1);
+		const visibleRows = Math.max(
+			1,
+			Math.min(el.items.length, DROPDOWN_MAX_ROWS),
+		);
+		const listH = visibleRows * rowHeight;
+		let y1 = rect.y2;
+		let y2 = rect.y2 + listH;
+		if (y2 > screen.height) {
+			y1 = rect.y1 - listH;
+			y2 = rect.y1;
+		}
+		const listRect: Rect = { x1: rect.x1, y1, x2: rect.x2, y2 };
+		const listClip = intersect(listRect, screenRect);
+		const totalHeight = el.items.length * rowHeight;
+		const barRect: Rect = {
+			x1: listRect.x2 - btnW - 1,
+			y1: listRect.y1 + 1,
+			x2: listRect.x2 - 1,
+			y2: listRect.y2 - 1,
+		};
+		let scrollbar: ScrollbarLayout | null = null;
+		let pos = listScroll ?? 0;
+		if (totalHeight > listH) {
+			scrollbar = layoutScrollbar(
+				barRect,
+				{
+					min: 0,
+					max: Math.max(0, totalHeight - listH),
+					pageSize: totalHeight,
+					smallStep: rowHeight,
+					largeStep: 2 * rowHeight,
+				},
+				pos,
+			);
+			pos = scrollbar.pos;
+		} else {
+			pos = 0;
+		}
+		const clientClip = intersect(
+			{
+				x1: listRect.x1 + 1,
+				y1: listRect.y1 + 1,
+				x2: scrollbar ? barRect.x1 : listRect.x2 - 1,
+				y2: listRect.y2 - 1,
+			},
+			listClip,
+		);
+		const rowMin = Math.trunc(pos / rowHeight);
+		const rowMax = Math.min(
+			Math.trunc((pos + listH - 1) / rowHeight) + 1,
+			el.items.length,
+		);
+		const activeRow =
+			hoveredRow !== undefined && hoveredRow !== null
+				? hoveredRow
+				: selectedIndex;
+		const rows: DropdownListRow[] = [];
+		let rowY = listRect.y1 + rowMin * rowHeight - pos;
+		for (let i = rowMin; i < rowMax; i++) {
+			const rowRect: Rect = {
+				x1: listRect.x1 + 1,
+				y1: rowY,
+				x2: scrollbar ? barRect.x1 : listRect.x2 - 1,
+				y2: rowY + rowHeight,
+			};
+			rows.push({
+				index: i,
+				rect: rowRect,
+				highlighted: i === activeRow,
+				text: {
+					rect: {
+						x1: rowRect.x1 + 3,
+						y1: rowRect.y1,
+						x2: rowRect.x2,
+						y2: rowRect.y2,
+					},
+					clip: clientClip,
+					text: el.items[i],
+					halign: 'start',
+					valign: 'center',
+				},
+			});
+			rowY += rowHeight;
+		}
+		list = {
+			rect: listRect,
+			clip: listClip,
+			rowHeight,
+			rows,
+			clientClip,
+			scrollbar,
+			scrollbarClip: intersect(barRect, listClip),
+		};
+	}
+
+	return {
+		kind: 'dropdown',
+		element: el,
+		rect,
+		clip: elClip,
+		buttonRect,
+		text: {
+			rect: textRect,
+			clip: intersect(textRect, elClip),
+			text: selectedText,
+			halign: 'start',
+			valign: 'center',
+		},
+		selectedIndex,
+		list,
 	};
 }
 
@@ -1314,6 +1522,22 @@ export function layoutFormspec(
 					screenRect,
 					options.activeTab?.get(i),
 					options.tabScroll?.get(i),
+				);
+			}
+			if (el.type === 'dropdown') {
+				const isOpen = options.openDropdown === i;
+				return layoutDropdown(
+					el,
+					imgsize,
+					font,
+					screen,
+					form,
+					clipNow(),
+					screenRect,
+					options.dropdownSelected?.get(i),
+					isOpen,
+					isOpen ? options.dropdownHoveredRow : null,
+					isOpen ? options.scroll?.get(i) : undefined,
 				);
 			}
 			if (el.type === 'tooltip') {
@@ -1559,7 +1783,8 @@ export function elementAt(layout: Layout, x: number, y: number): number | null {
 				el?.kind === 'textlist' ||
 				el?.kind === 'checkbox' ||
 				el?.kind === 'scrollbar' ||
-				el?.kind === 'tabheader') &&
+				el?.kind === 'tabheader' ||
+				el?.kind === 'dropdown') &&
 			pointInside(el.clip, x, y)
 		)
 			return i;
@@ -1602,6 +1827,28 @@ export function tabheaderPartAt(
 	return null;
 }
 
+export type DropdownListHit =
+	| { kind: 'scrollbar' }
+	| { kind: 'row'; index: number };
+
+/** Hit-test an open dropdown's popup list */
+export function dropdownListHitAt(
+	list: DropdownListLayout,
+	x: number,
+	y: number,
+): DropdownListHit | null {
+	if (!pointInside(list.clip, x, y)) return null;
+	if (list.scrollbar && pointInside(list.scrollbarClip, x, y)) {
+		return { kind: 'scrollbar' };
+	}
+	if (pointInside(list.clientClip, x, y)) {
+		for (const row of list.rows) {
+			if (pointInside(row.rect, x, y)) return { kind: 'row', index: row.index };
+		}
+	}
+	return null;
+}
+
 const isEmpty = (r: Rect) => r.x2 <= r.x1 || r.y2 <= r.y1;
 
 /**
@@ -1623,7 +1870,8 @@ export function tooltipAt(
 				el?.kind === 'textlist' ||
 				el?.kind === 'checkbox' ||
 				el?.kind === 'scrollbar' ||
-				el?.kind === 'tabheader') &&
+				el?.kind === 'tabheader' ||
+				el?.kind === 'dropdown') &&
 			el.element.name
 		) {
 			const spec = layout.nameTooltips[el.element.name];
@@ -1703,6 +1951,7 @@ export function editBox(layout: Layout, i: number): Rect | null {
 		el.kind === 'checkbox' ||
 		el.kind === 'scrollbar' ||
 		el.kind === 'tabheader' ||
+		el.kind === 'dropdown' ||
 		el.kind === 'tooltip'
 	)
 		return isEmpty(el.clip) ? null : el.clip;

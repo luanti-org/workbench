@@ -123,6 +123,18 @@ export function serializeElement(el: Element): string {
 			}
 			return `tabheader[${pos};${el.name};${caps};${tab}]`;
 		}
+		case 'dropdown': {
+			const pos = `${formatNumber(el.x)},${formatNumber(el.y)}`;
+			const geom =
+				el.h !== undefined
+					? `${formatNumber(el.w)},${formatNumber(el.h)}`
+					: formatNumber(el.w);
+			const items = el.items.map(formspecEscape).join(',');
+			const sel =
+				el.selected !== undefined ? String(Math.trunc(el.selected)) : '';
+			const tail = el.indexEvent !== undefined ? `;${el.indexEvent}` : '';
+			return `dropdown[${pos};${geom};${el.name};${items};${sel}${tail}]`;
+		}
 		case 'raw':
 			return `${el.name}[${el.body}]`;
 	}

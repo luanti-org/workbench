@@ -133,7 +133,7 @@ const vecHeaders = [
 				<code>button</code>, <code>button_exit</code>, <code>button_url</code>, <code>button_url_exit</code>,
 				<code>label</code>, <code>vertlabel</code>, <code>box</code>, <code>field</code>,
 				<code>pwdfield</code>, <code>textarea</code>, <code>textlist</code>, <code>checkbox</code>,
-				<code>scrollbar</code>, <code>scrollbaroptions</code>, <code>tabheader</code>, <code>set_focus</code>, <code>tooltip</code>,
+				<code>scrollbar</code>, <code>scrollbaroptions</code>, <code>tabheader</code>, <code>dropdown</code>, <code>set_focus</code>, <code>tooltip</code>,
 				<code>container</code> and <code>scroll_container</code>. Other elements
 				are listed under the source as not shown yet. Before formspec_version 3 the engine draws boxes behind buttons
 				and labels after everything else.
@@ -914,6 +914,48 @@ const vecHeaders = [
 						</label>
 					</div>
 
+					<div id="props-dropdown" class="hidden flex-col gap-2">
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="ddX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="ddY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">W</span>
+								<input name="ddW" type="number" step="any" min="0" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">H</span>
+								<input name="ddH" type="number" step="any" min="0" placeholder="1" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Name</span>
+							<input name="ddName" type="text" spellcheck="false" class="input input-sm font-mono" />
+							<span id="props-dd-name-conflict" class="hidden text-xs text-warning">
+								Another element also uses this name
+							</span>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Items (one per line)</span>
+							<textarea name="ddItems" rows="4" class="textarea textarea-sm w-full"></textarea>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Selected index (1-based, 0 for none)</span>
+							<input name="ddSelected" type="number" min="0" step="1" placeholder="1" class="input input-sm" />
+						</label>
+						<label class="label mt-1 cursor-pointer gap-2 text-xs">
+							<input name="ddIndexEvent" type="checkbox" class="checkbox checkbox-xs" />
+							Send index instead of value (index_event)
+						</label>
+					</div>
+
 					<div id="props-set-focus" class="hidden flex-col gap-2">
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Target element name</span>
@@ -1199,6 +1241,7 @@ const vecHeaders = [
 		DEFAULT_ANCHOR,
 		DEFAULT_PADDING,
 		DEFAULT_POSITION,
+		dropdownListHitAt,
 		editBox,
 		editElementAt,
 		elementAt,
@@ -1295,6 +1338,8 @@ const vecHeaders = [
 	const propsScrollbarOptions = $('#props-scrollbaroptions');
 	const propsTabheader = $('#props-tabheader');
 	const propsThNameConflict = $('#props-th-name-conflict');
+	const propsDropdown = $('#props-dropdown');
+	const propsDdNameConflict = $('#props-dd-name-conflict');
 	const propsCbNameConflict = $('#props-cb-name-conflict');
 	const propsSetFocus = $('#props-set-focus');
 	const propsTooltip = $('#props-tooltip');
@@ -1445,6 +1490,9 @@ const vecHeaders = [
 	const scrollPositions = new Map<number, number>();
 	const tabActiveOverrides = new Map<number, number>();
 	const tabScrollOverrides = new Map<number, number>();
+	const dropdownSelectedOverrides = new Map<number, number>();
+	let openDropdown: number | null = null;
+	let dropdownHoveredRow: number | null = null;
 	/** A scrollbar thumb being dragged; `grab` is the pointer's distance from the thumb's top */
 	let scrollDrag: { i: number; pointerId: number; grab: number } | null = null;
 	const checkboxIcons: CheckboxImages = {};
@@ -1502,6 +1550,7 @@ const vecHeaders = [
 		)
 			return el;
 		if (el.type === 'tooltip' && el.mode === 'area') return el;
+		if (el.type === 'dropdown') return { x: el.x, y: el.y, w: el.w, h: el.h ?? 1 };
 		if (el.type === 'container' && el.scroll) return { x: el.x, y: el.y, w: el.scroll.w, h: el.scroll.h };
 		if (el.type === 'label' && el.w !== undefined && el.h !== undefined && (el.w !== 0 || el.h !== 0))
 			return { x: el.x, y: el.y, w: el.w, h: el.h };
@@ -1741,6 +1790,9 @@ const vecHeaders = [
 			scroll: editMode.checked ? undefined : scrollPositions,
 			activeTab: editMode.checked ? undefined : tabActiveOverrides,
 			tabScroll: editMode.checked ? undefined : tabScrollOverrides,
+			dropdownSelected: editMode.checked ? undefined : dropdownSelectedOverrides,
+			openDropdown: editMode.checked ? null : openDropdown,
+			dropdownHoveredRow: editMode.checked ? null : dropdownHoveredRow,
 		});
 		draw();
 		updateStats();
@@ -1992,6 +2044,8 @@ const vecHeaders = [
 			}
 			case 'tabheader':
 				return `${el.name || '(no name)'} (${el.captions.length} ${el.captions.length === 1 ? 'tab' : 'tabs'})`;
+			case 'dropdown':
+				return `${el.name || '(no name)'} (${el.items.length} ${el.items.length === 1 ? 'item' : 'items'})`;
 			case 'raw':
 				return el.body.replace(/\s+/g, ' ');
 			case 'container_end':
@@ -2133,6 +2187,7 @@ const vecHeaders = [
 		const showScrollbar = el?.type === 'scrollbar';
 		const showScrollbarOptions = el?.type === 'scrollbaroptions';
 		const showTabheader = el?.type === 'tabheader';
+		const showDropdown = el?.type === 'dropdown';
 		const showSetFocus = el?.type === 'set_focus';
 		const showTooltip = el?.type === 'tooltip';
 		const showElTooltip = supportsAssociatedTooltip(el);
@@ -2159,6 +2214,8 @@ const vecHeaders = [
 		propsScrollbarOptions.classList.toggle('flex', showScrollbarOptions);
 		propsTabheader.classList.toggle('hidden', !showTabheader);
 		propsTabheader.classList.toggle('flex', showTabheader);
+		propsDropdown.classList.toggle('hidden', !showDropdown);
+		propsDropdown.classList.toggle('flex', showDropdown);
 		propsSetFocus.classList.toggle('hidden', !showSetFocus);
 		propsSetFocus.classList.toggle('flex', showSetFocus);
 		propsTooltip.classList.toggle('hidden', !showTooltip);
@@ -2292,6 +2349,16 @@ const vecHeaders = [
 			propField('thCurrent').value = String(Math.trunc(el.currentTab));
 			(propField('thTransparent') as HTMLInputElement).checked = Boolean(el.transparent);
 			(propField('thDrawBorder') as HTMLInputElement).checked = el.drawBorder !== false;
+		} else if (el?.type === 'dropdown') {
+			propField('ddX').value = formatNumber(el.x);
+			propField('ddY').value = formatNumber(el.y);
+			propField('ddW').value = formatNumber(el.w);
+			propField('ddH').value = el.h === undefined ? '' : formatNumber(el.h);
+			propField('ddName').value = el.name;
+			propsDdNameConflict.classList.toggle('hidden', !el.name || !dupNames.has(el.name));
+			propField('ddItems').value = el.items.join('\n');
+			propField('ddSelected').value = el.selected === undefined ? '' : String(Math.trunc(el.selected));
+			(propField('ddIndexEvent') as HTMLInputElement).checked = Boolean(el.indexEvent);
 		} else if (el?.type === 'tooltip') {
 			const isArea = el.mode === 'area';
 			propsTtArea.classList.toggle('hidden', !isArea);
@@ -2610,6 +2677,44 @@ const vecHeaders = [
 				next.transparent = transparent;
 				next.drawBorder = drawBorder;
 			}
+			return next;
+		}
+		if (el.type === 'dropdown') {
+			const x = propNumber('ddX');
+			const y = propNumber('ddY');
+			const w = propNumber('ddW');
+			const h = propNumber('ddH');
+			const name = propField('ddName').value;
+			const rawItems = propField('ddItems').value;
+			const items = rawItems === '' ? [] : rawItems.split('\n');
+			const selRaw = propField('ddSelected').value.trim();
+			const selectedVal = selRaw === '' ? undefined : Number(selRaw);
+			const indexEvent = (propField('ddIndexEvent') as HTMLInputElement).checked;
+			if (
+				x === undefined ||
+				y === undefined ||
+				w === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				!Number.isFinite(w) ||
+				!(w >= 0) ||
+				(h !== undefined && (!Number.isFinite(h) || !(h >= 0))) ||
+				(selectedVal !== undefined && (!Number.isFinite(selectedVal) || selectedVal < 0)) ||
+				/[[\];]/.test(name)
+			)
+				return undefined;
+			const next: FormspecElement = {
+				type: 'dropdown',
+				x,
+				y,
+				w,
+				name,
+				items,
+			};
+			if (h !== undefined) next.h = h;
+			if (selectedVal !== undefined) next.selected = Math.trunc(selectedVal);
+			if (indexEvent) next.indexEvent = true;
+			else if (el.indexEvent === false) next.indexEvent = false;
 			return next;
 		}
 		if (el.type === 'set_focus') {
@@ -3002,9 +3107,10 @@ const vecHeaders = [
 		}
 	}
 
-	/** The scrollbar of a textarea, textlist, or standalone scrollbar */
+	/** The scrollbar of a textarea, textlist, open dropdown, or standalone scrollbar */
 	function scrollbarOf(i: number): ScrollbarLayout | null {
 		const el = layout.elements[i];
+		if (el?.kind === 'dropdown') return el.list?.scrollbar ?? null;
 		return el?.kind === 'textarea' || el?.kind === 'textlist' || el?.kind === 'scrollbar'
 			? el.scrollbar
 			: null;
@@ -3050,6 +3156,18 @@ const vecHeaders = [
 		if (editMode.checked) editMove(e);
 		else {
 			const p = canvasPoint(e);
+			if (openDropdown !== null) {
+				const openEl = layout.elements[openDropdown];
+				const hit =
+					openEl?.kind === 'dropdown' && openEl.list
+						? dropdownListHitAt(openEl.list, p.x, p.y)
+						: null;
+				const nextRow = hit?.kind === 'row' ? hit.index : null;
+				if (nextRow !== dropdownHoveredRow) {
+					dropdownHoveredRow = nextRow;
+					relayout();
+				}
+			}
 			setPreviewPointer(elementAt(layout, p.x, p.y), pressed, p);
 		}
 	});
@@ -3062,8 +3180,53 @@ const vecHeaders = [
 		if (e.button !== 0) return;
 		if (editMode.checked) return editDown(e);
 		const p = canvasPoint(e);
+		if (openDropdown !== null) {
+			const openIdx = openDropdown;
+			const openEl = layout.elements[openIdx];
+			if (openEl?.kind === 'dropdown' && openEl.list) {
+				const hit = dropdownListHitAt(openEl.list, p.x, p.y);
+				if (hit?.kind === 'scrollbar' && openEl.list.scrollbar) {
+					const listSb = openEl.list.scrollbar;
+					const part = scrollbarPartAt(listSb, p.x, p.y);
+					if (part === 'up') scrollTo(openIdx, listSb.pos - listSb.smallStep);
+					else if (part === 'down') scrollTo(openIdx, listSb.pos + listSb.smallStep);
+					else if (part) {
+						canvas.setPointerCapture(e.pointerId);
+						if (part === 'thumb' && listSb.thumb) {
+							scrollDrag = { i: openIdx, pointerId: e.pointerId, grab: p.y - listSb.thumb.y1 };
+						} else {
+							scrollDrag = {
+								i: openIdx,
+								pointerId: e.pointerId,
+								grab: Math.trunc(listSb.thumbHeight / 2),
+							};
+							scrollTo(openIdx, scrollPosAtMouse(listSb, p.y));
+						}
+					}
+					return;
+				}
+				if (hit?.kind === 'row') {
+					dropdownSelectedOverrides.set(openIdx, hit.index);
+					openDropdown = null;
+					dropdownHoveredRow = null;
+					relayout();
+					return;
+				}
+			}
+			openDropdown = null;
+			dropdownHoveredRow = null;
+			relayout();
+			if (elementAt(layout, p.x, p.y) === openIdx) return;
+		}
 		const i = elementAt(layout, p.x, p.y);
 		const el = i === null ? null : layout.elements[i];
+		if (i !== null && el?.kind === 'dropdown') {
+			previewFocus = i;
+			openDropdown = i;
+			dropdownHoveredRow = el.selectedIndex >= 0 ? el.selectedIndex : null;
+			relayout();
+			return;
+		}
 		const sb = i === null ? null : scrollbarOf(i);
 		const part = sb ? scrollbarPartAt(sb, p.x, p.y) : null;
 		if (i !== null && el?.kind === 'tabheader') {
@@ -3153,8 +3316,32 @@ const vecHeaders = [
 		(e) => {
 			if (editMode.checked || e.deltaY === 0) return;
 			const p = canvasPoint(e);
+			if (openDropdown !== null) {
+				const openEl = layout.elements[openDropdown];
+				if (openEl?.kind === 'dropdown' && openEl.list && dropdownListHitAt(openEl.list, p.x, p.y)) {
+					const listSb = openEl.list.scrollbar;
+					if (listSb) {
+						const step = Math.trunc(openEl.list.rowHeight / 2) || 1;
+						scrollTo(openDropdown, listSb.pos + (e.deltaY > 0 ? step : -step));
+					}
+					e.preventDefault();
+					return;
+				}
+			}
 			const i = elementAt(layout, p.x, p.y);
 			const el = i === null ? null : layout.elements[i];
+			if (i !== null && el?.kind === 'dropdown' && el.element.items.length > 0) {
+				const next = Math.min(
+					el.element.items.length - 1,
+					Math.max(0, el.selectedIndex + (e.deltaY > 0 ? 1 : -1)),
+				);
+				if (next !== el.selectedIndex) {
+					dropdownSelectedOverrides.set(i, next);
+					relayout();
+				}
+				e.preventDefault();
+				return;
+			}
 			const directSb = i === null ? null : scrollbarOf(i);
 			if (i !== null && el && directSb) {
 				const step = el.kind === 'textlist' ? Math.trunc((3 * el.rowHeight) / 2) : directSb.smallStep;
@@ -3183,6 +3370,9 @@ const vecHeaders = [
 		scrollPositions.clear();
 		tabActiveOverrides.clear();
 		tabScrollOverrides.clear();
+		dropdownSelectedOverrides.clear();
+		openDropdown = null;
+		dropdownHoveredRow = null;
 		scrollDrag = null;
 		pointer = null;
 		tooltipShown = false;
@@ -3243,6 +3433,9 @@ const vecHeaders = [
 		scrollPositions.clear();
 		tabActiveOverrides.clear();
 		tabScrollOverrides.clear();
+		dropdownSelectedOverrides.clear();
+		openDropdown = null;
+		dropdownHoveredRow = null;
 		scrollDrag = null;
 		editHovered = null;
 		hoveredHandle = null;

@@ -534,3 +534,64 @@ describe('tabheader', () => {
 		expect(diagnostics[0]?.level).toBe('error');
 	});
 });
+
+describe('dropdown', () => {
+	it('parses and round-trips W, W,H, empty selection, and index_event forms', () => {
+		const cases = [
+			'dropdown[1,1;3;d1;One,Two\\, too;2]',
+			'dropdown[1,2;3,0.8;d2;Alpha,Beta;1;true]',
+			'dropdown[1,3;4;d3;A,B;0;false]',
+			'dropdown[1,4;4;d4;A,B;]',
+		];
+		for (const line of cases) {
+			const src = `formspec_version[6]\nsize[10,6]\n${line}`;
+			const { formspec, diagnostics } = parseFormspec(src);
+			expect(diagnostics).toEqual([]);
+			expect(serializeFormspec(formspec)).toBe(src);
+		}
+		const r1 = parseFormspec(`formspec_version[6]${cases[0]}`).formspec
+			.elements[0];
+		expect(r1).toEqual({
+			type: 'dropdown',
+			x: 1,
+			y: 1,
+			w: 3,
+			name: 'd1',
+			items: ['One', 'Two, too'],
+			selected: 2,
+		});
+		const r2 = parseFormspec(`formspec_version[6]${cases[1]}`).formspec
+			.elements[0];
+		expect(r2).toEqual({
+			type: 'dropdown',
+			x: 1,
+			y: 2,
+			w: 3,
+			h: 0.8,
+			name: 'd2',
+			items: ['Alpha', 'Beta'],
+			selected: 1,
+			indexEvent: true,
+		});
+		const r4 = parseFormspec(`formspec_version[6]${cases[3]}`).formspec
+			.elements[0];
+		expect(r4).toEqual({
+			type: 'dropdown',
+			x: 1,
+			y: 4,
+			w: 4,
+			name: 'd4',
+			items: ['A', 'B'],
+		});
+	});
+
+	it('rejects invalid dropdown argument counts and sizes', () => {
+		const r1 = parseFormspec('formspec_version[6]dropdown[0,0;3;d;A,B]');
+		expect(r1.formspec.elements[0].type).toBe('raw');
+		expect(r1.diagnostics[0]?.level).toBe('error');
+
+		const r2 = parseFormspec('formspec_version[6]dropdown[0,0;1,2,3;d;A,B;1]');
+		expect(r2.formspec.elements[0].type).toBe('raw');
+		expect(r2.diagnostics[0]?.level).toBe('error');
+	});
+});

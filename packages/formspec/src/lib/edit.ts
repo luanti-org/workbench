@@ -4,6 +4,7 @@ import {
 	type BoxElement,
 	type ButtonElement,
 	type CheckboxElement,
+	type DropdownElement,
 	type Element,
 	type FieldElement,
 	type HeaderKey,
@@ -38,6 +39,7 @@ export interface ElementDefault {
 		| 'scrollbar'
 		| 'scrollbaroptions'
 		| 'tabheader'
+		| 'dropdown'
 		| 'set_focus'
 		| 'tooltip';
 	label: string;
@@ -54,6 +56,7 @@ export interface ElementDefault {
 		| ScrollbarElement
 		| ScrollbarOptionsElement
 		| TabheaderElement
+		| DropdownElement
 		| SetFocusElement
 		| AreaTooltip;
 }
@@ -250,6 +253,20 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 			currentTab: 1,
 			transparent: false,
 			drawBorder: false,
+		},
+	},
+	{
+		key: 'dropdown',
+		label: 'dropdown[]',
+		element: {
+			type: 'dropdown',
+			x: 1,
+			y: 1,
+			w: 3,
+			h: 0.8,
+			name: 'dropdown',
+			items: ['Option 1', 'Option 2', 'Option 3'],
+			selected: 1,
 		},
 	},
 	{
@@ -822,7 +839,8 @@ export function elementName(el: Element): string | undefined {
 		el.type === 'textlist' ||
 		el.type === 'checkbox' ||
 		el.type === 'scrollbar' ||
-		el.type === 'tabheader'
+		el.type === 'tabheader' ||
+		el.type === 'dropdown'
 	) {
 		return el.name || undefined;
 	}
