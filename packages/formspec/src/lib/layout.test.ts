@@ -360,6 +360,39 @@ describe('alignedSides', () => {
 		const l = layout('button[0.5,0.5;2,1;a;A]button[3,2;2,1;b;B]');
 		expect(alignedSides(l, 0, null)).toEqual([]);
 	});
+
+	it('aligns fractional start/end edges even when pixel truncation differs by 1px', () => {
+		// At 1280x800, imgsize = 53: trunc(0.4*53)+trunc(4.4*53) = 21+233 = 254 != trunc(4.8*53) = 255
+		const l = layout('textarea[0.4,0.4;4.4,2;a;;Text]label[4.8,1;Hi]');
+		const matches = alignedSides(l, 1, null).map((m) => [m.index, m.side]);
+		expect(matches).toEqual([
+			[0, 'e'],
+			[1, 'w'],
+		]);
+	});
+
+	it('handles IEEE 754 sums (0.1 + 0.2 === 0.3) without false positives on 0.01 offsets', () => {
+		const aligned = layout('button[0.1,1;0.2,1;a;A]label[0.3,2;Hi]');
+		expect(
+			alignedSides(aligned, 1, null).map((m) => [m.index, m.side]),
+		).toEqual([
+			[0, 'e'],
+			[1, 'w'],
+		]);
+		const offByFineStep = layout('button[0.1,1;0.2,1;a;A]label[0.31,2;Hi]');
+		expect(alignedSides(offByFineStep, 1, null)).toEqual([]);
+	});
+
+	it('aligns across container offsets', () => {
+		const l = layout(
+			'container[0.4,0.5]textarea[0,0;2.4,1;a;;Text]container_end[]label[2.8,1;Hi]',
+		);
+		expect(alignedSides(l, 3, null).map((m) => [m.index, m.side])).toEqual([
+			[0, 'e'],
+			[1, 'e'],
+			[3, 'w'],
+		]);
+	});
 });
 
 describe('tooltips', () => {

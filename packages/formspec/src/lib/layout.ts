@@ -272,6 +272,8 @@ export interface Layout {
 	nameTooltips: Record<string, TooltipSpec>;
 	/** Parallel to formspec.elements; null for elements that are not drawn */
 	elements: (ElementLayout | null)[];
+	/** Formspec-unit origins (including container offsets), parallel to elements */
+	origins: ({ x: number; y: number } | null)[];
 	/** Element indices in the order the engine draws them */
 	drawOrder: number[];
 }
@@ -1555,11 +1557,13 @@ export function layoutFormspec(
 		let offX = 0;
 		let offY = 0;
 		const offsets: [number, number, Rect | null][] = [];
-		return fs.elements.map((original, i) => {
+		const origins: ({ x: number; y: number } | null)[] = [];
+		const elements = fs.elements.map((original, i) => {
 			if (original.type === 'container') {
 				offsets.push([offX, offY, scrollClip]);
 				const px = f(offX + f(original.x));
 				const py = f(offY + f(original.y));
+				origins.push({ x: px, y: py });
 				let area: Rect | undefined;
 				let sx = 0;
 				let sy = 0;
@@ -1599,10 +1603,14 @@ export function layoutFormspec(
 			if (original.type === 'container_end') {
 				const back = offsets.pop();
 				if (back) [offX, offY, scrollClip] = back;
+				origins.push(null);
 				return null;
 			}
-			const shifted =
-				(offX !== 0 || offY !== 0) && 'x' in original && 'y' in original;
+			const hasPos = 'x' in original && 'y' in original;
+			origins.push(
+				hasPos ? { x: original.x + offX, y: original.y + offY } : null,
+			);
+			const shifted = (offX !== 0 || offY !== 0) && hasPos;
 			const laid = layoutOne(
 				shifted
 					? {
@@ -1616,11 +1624,12 @@ export function layoutFormspec(
 			if (laid && shifted) (laid as { element: Element }).element = original;
 			return laid;
 		});
+		return { elements, origins };
 	};
 
 	const emptyOffsets = new Map<number, { dx: number; dy: number }>();
 	const barOverrides = new Map<number, ScrollbarLayout>();
-	let elements = runPass(emptyOffsets, barOverrides);
+	let { elements, origins } = runPass(emptyOffsets, barOverrides);
 
 	// Link scroll_containers to their named scrollbars (first match, as in regenerateGui)
 	const scrollbarByName = new Map<string, number>();
@@ -1727,7 +1736,7 @@ export function layoutFormspec(
 	}
 
 	if (scrollOffsets.size > 0) {
-		elements = runPass(scrollOffsets, barOverrides);
+		({ elements, origins } = runPass(scrollOffsets, barOverrides));
 		for (const [cIdx, barIdx] of containerLinks) {
 			const c = elements[cIdx];
 			if (c?.kind === 'container') c.scrollbarIndex = barIdx;
@@ -1758,6 +1767,7 @@ export function layoutFormspec(
 		initialFocus,
 		nameTooltips,
 		elements,
+		origins,
 		drawOrder,
 	};
 }
@@ -2020,6 +2030,113 @@ function parallelSides(side: ResizeSide): readonly [ResizeSide, ResizeSide] {
 	return side === 'n' || side === 's' ? ['n', 's'] : ['w', 'e'];
 }
 
+const UNIT_EPS = 1e-4;
+
+function unitSideCoord(
+	layout: Layout,
+	index: number,
+	side: ResizeSide,
+	box: Rect,
+): number | undefined {
+	const el = layout.elements[index];
+	if (!el) return undefined;
+	if (el.kind === 'container') {
+		if (el.element.scroll) {
+			const origin = layout.origins[index];
+			if (!origin || !el.area) return undefined;
+			const rawX = layout.form.x1 + Math.trunc(f(f(origin.x) * layout.imgsize));
+			const rawY = layout.form.y1 + Math.trunc(f(f(origin.y) * layout.imgsize));
+			const rawW = Math.trunc(f(f(el.element.scroll.w) * layout.imgsize));
+			const rawH = Math.trunc(f(f(el.element.scroll.h) * layout.imgsize));
+			const raw = { x1: rawX, y1: rawY, x2: rawX + rawW, y2: rawY + rawH };
+			if (sideCoord(box, side) !== sideCoord(raw, side)) return undefined;
+			switch (side) {
+				case 'w':
+					return origin.x;
+				case 'n':
+					return origin.y;
+				case 'e':
+					return origin.x + el.element.scroll.w;
+				case 's':
+					return origin.y + el.element.scroll.h;
+			}
+		}
+		const edgePx = sideCoord(box, side);
+		for (const m of el.members) {
+			const mBox = editBox(layout, m);
+			if (mBox && sideCoord(mBox, side) === edgePx) {
+				const u = unitSideCoord(layout, m, side, mBox);
+				if (u !== undefined) return u;
+			}
+		}
+		return undefined;
+	}
+
+	const origin = layout.origins[index];
+	if (!origin) return undefined;
+
+	if (el.kind === 'label') {
+		if (el.element.type === 'vertlabel') return undefined;
+		const isArea =
+			el.element.w !== undefined &&
+			el.element.h !== undefined &&
+			(el.element.w !== 0 || el.element.h !== 0);
+		if (side === 'w') {
+			return sideCoord(box, 'w') === el.rect.x1 ? origin.x : undefined;
+		}
+		if (!isArea || sideCoord(box, side) !== sideCoord(el.rect, side))
+			return undefined;
+		switch (side) {
+			case 'n':
+				return origin.y;
+			case 'e':
+				return origin.x + (el.element.w ?? 0);
+			case 's':
+				return origin.y + (el.element.h ?? 0);
+		}
+	}
+
+	if (sideCoord(box, side) !== sideCoord(el.rect, side)) return undefined;
+
+	if (el.kind === 'checkbox') {
+		return side === 'w' ? origin.x : undefined;
+	}
+	if (el.kind === 'tabheader') {
+		switch (side) {
+			case 'w':
+				return origin.x;
+			case 's':
+				return origin.y;
+			case 'e':
+				return el.element.w !== undefined ? origin.x + el.element.w : undefined;
+			case 'n':
+				return el.element.h !== undefined ? origin.y - el.element.h : undefined;
+		}
+	}
+	if (el.kind === 'dropdown') {
+		switch (side) {
+			case 'w':
+				return origin.x;
+			case 'n':
+				return origin.y;
+			case 'e':
+				return origin.x + el.element.w;
+			case 's':
+				return origin.y + (el.element.h ?? 1);
+		}
+	}
+	switch (side) {
+		case 'w':
+			return origin.x;
+		case 'n':
+			return origin.y;
+		case 'e':
+			return origin.x + el.element.w;
+		case 's':
+			return origin.y + el.element.h;
+	}
+}
+
 /** Sides on other elements (and the matching side on `activeIndex`) aligned with the moved/resized element */
 export function alignedSides(
 	layout: Layout,
@@ -2033,7 +2150,8 @@ export function alignedSides(
 	const result: AlignedSide[] = [];
 
 	for (const side of checked) {
-		const target = sideCoord(activeBox, side);
+		const targetPx = sideCoord(activeBox, side);
+		const targetUnit = unitSideCoord(layout, activeIndex, side, activeBox);
 		const candidates = parallelSides(side);
 		let matched = false;
 		for (let i = 0; i < layout.elements.length; i++) {
@@ -2041,7 +2159,12 @@ export function alignedSides(
 			const box = editBox(layout, i);
 			if (!box) continue;
 			for (const otherSide of candidates) {
-				if (sideCoord(box, otherSide) === target) {
+				const otherUnit = unitSideCoord(layout, i, otherSide, box);
+				const aligned =
+					targetUnit !== undefined && otherUnit !== undefined
+						? Math.abs(otherUnit - targetUnit) <= UNIT_EPS
+						: sideCoord(box, otherSide) === targetPx;
+				if (aligned) {
 					result.push({ index: i, rect: box, side: otherSide });
 					matched = true;
 				}
