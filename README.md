@@ -12,3 +12,10 @@ vote results: https://www.poll-maker.com/p/3kov3mnk9s/r/0rMbpurBc1nm-uY1
 npm install
 npm run dev
 ```
+
+`npm install` enables a pre-commit hook that runs the CI checks (biome, astro check, tests),
+unless `core.hooksPath` is already set. To point it at `.githooks` anyway:
+
+```
+sh .githooks/install.sh
+```

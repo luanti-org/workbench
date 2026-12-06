@@ -1,0 +1,42 @@
+#!/bin/sh
+# Runs the CI checks (biome, astro check, vitest) before each commit.
+# Enable with: git config core.hooksPath .githooks
+# Skip once with: git commit --no-verify
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+if command -v node >/dev/null 2>&1; then
+	run() { tool=$1; shift; "node_modules/.bin/$tool" "$@"; }
+	node_script() { node "$@"; }
+elif command -v bun >/dev/null 2>&1 || [ -x "$HOME/.bun/bin/bun" ]; then
+	bun=$(command -v bun || echo "$HOME/.bun/bin/bun")
+	run() { "$bun" --bun x "$@"; }
+	node_script() { "$bun" --bun "$@"; }
+else
+	echo "pre-commit: neither node nor bun found" >&2
+	exit 1
+fi
+
+tsconfig=$(mktemp "${TMPDIR:-/tmp}/workbench-tsconfig.XXXXXX.json")
+trap 'rm -f "$tsconfig"' EXIT
+
+# Only git-tracked files, so untracked local folders are not type-checked.
+{
+	printf '{"extends":"%s/tsconfig.json","include":["%s/.astro/types.d.ts"' "$root" "$root"
+	git ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.astro' |
+		sed "s|^|,\"$root/|; s|\$|\"|" | tr -d '\n'
+	printf ']}\n'
+} >"$tsconfig"
+
+echo "pre-commit: biome"
+run biome check --staged --no-errors-on-unmatched
+
+node_script packages/convert/scripts/fetch-flint.mjs
+
+echo "pre-commit: astro check"
+run astro check --tsconfig "$tsconfig"
+
+echo "pre-commit: tests"
+run vitest run

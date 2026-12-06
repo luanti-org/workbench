@@ -9,6 +9,7 @@
 		"packages/*"
 	],
 	"scripts": {
+		"prepare": "node .githooks/prepare.mjs",
 		"fetch-flint": "node packages/convert/scripts/fetch-flint.mjs",
 		"predev": "npm run fetch-flint --silent",
 		"dev": "astro dev",
