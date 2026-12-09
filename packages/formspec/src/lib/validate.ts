@@ -155,6 +155,44 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 		}
 	}
 
+	const fieldNames = new Set<string>();
+	const textareaNames = new Set<string>();
+	for (const el of elements) {
+		if ((el.type === 'field' || el.type === 'pwdfield') && el.name)
+			fieldNames.add(el.name);
+		else if (el.type === 'textarea' && el.name) textareaNames.add(el.name);
+	}
+	let lists = 0;
+	for (let i = 0; i < elements.length; i++) {
+		const el = elements[i];
+		const range = ranges[i] ?? { start: 0, end: 0 };
+		if (el.type === 'list') lists++;
+		else if (el.type === 'listring' && el.location === undefined && lists < 2) {
+			diagnostics.push({
+				level: 'warning',
+				message: `listring[] needs two list[] before it, found ${lists}`,
+				start: range.start,
+				end: range.end,
+			});
+		} else if (
+			(el.type === 'field_close_on_enter' ||
+				el.type === 'field_enter_after_edit') &&
+			!fieldNames.has(el.name) &&
+			!(el.type === 'field_enter_after_edit' && textareaNames.has(el.name))
+		) {
+			diagnostics.push({
+				level: 'warning',
+				message: !el.name
+					? `${el.type}: field name is empty`
+					: textareaNames.has(el.name)
+						? `${el.type}: "${el.name}" is a textarea, where Enter adds a line`
+						: `${el.type}: no field named "${el.name}"`,
+				start: range.start,
+				end: range.end,
+			});
+		}
+	}
+
 	const scrollbars = new Set<string>();
 	for (const el of elements) {
 		if (el.type === 'scrollbar') {

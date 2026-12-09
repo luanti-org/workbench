@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+	allowCloseEdit,
 	appendElementEdit,
 	applyEdit,
+	associatedFieldFlags,
 	associatedTooltips,
 	bgcolorEdit,
 	blockOf,
@@ -10,10 +12,13 @@ import {
 	ELEMENT_DEFAULTS,
 	elementEdit,
 	elementRange,
+	fieldFlagEdits,
+	fieldFlagValue,
 	formResizeSides,
 	geomRange,
 	groupEdit,
 	headerEdit,
+	mapElementStart,
 	mapOffset,
 	mergeEdits,
 	moveBlockEdit,
@@ -22,10 +27,13 @@ import {
 	positionRange,
 	resizeBox,
 	resizeFormSize,
+	resizeListGeom,
 	selectionBlock,
 	siblingBlock,
+	slotsToUnits,
 	snap,
 	ungroupEdit,
+	unitsToSlots,
 } from './edit';
 import { parseFormspec } from './parse';
 import { formatNumber, serializeElement } from './serialize';
@@ -92,6 +100,52 @@ describe('source ranges', () => {
 			y: 2,
 			scroll: { w: 5, h: 6, scrollbar: 'sb', factor: '0.5' },
 		});
+	});
+});
+
+describe('list[] geometry', () => {
+	it('finds X,Y and W,H after the location and list name', () => {
+		const src = 'formspec_version[6]list[nodemeta:1,2,3;a\\;b;1,2;8,4;0]';
+		const r = parseFormspec(src).ranges[0];
+		const pos = must(positionRange(src, r, 2));
+		expect(src.slice(pos.start, pos.end)).toBe('1,2');
+		const geom = must(geomRange(src, r, 2));
+		expect(src.slice(geom.start, geom.end)).toBe('1,2;8,4');
+		expect(positionRange('formspec_version[6]list[a]', r, 2)).toBeNull();
+	});
+
+	it('converts between slot counts and formspec units', () => {
+		expect(slotsToUnits(1)).toBe(1);
+		expect(slotsToUnits(8)).toBe(9.75);
+		expect(unitsToSlots(9.75)).toBe(8);
+		expect(unitsToSlots(9.1)).toBe(7);
+		expect(unitsToSlots(0.1)).toBe(1);
+	});
+
+	it('resizes by whole slots, holding the opposite edge on n and w', () => {
+		const start = { x: 1, y: 1, w: slotsToUnits(4), h: slotsToUnits(2) };
+		expect(resizeListGeom(start, { ...start, w: 6.4 }, 'e')).toEqual({
+			x: 1,
+			y: 1,
+			w: 5,
+			h: 2,
+		});
+		const g = resizeListGeom(start, { ...start, x: -0.2, w: 6 }, 'w');
+		expect(g.w).toBe(5);
+		expect(formatNumber(g.x)).toBe('-0.25');
+		const n = resizeListGeom(start, { ...start, y: 2, h: 1.25 }, 'n');
+		expect(n).toEqual({ x: 1, y: 2.25, w: 4, h: 1 });
+	});
+
+	it('ungroups a list by moving its X,Y, not its location', () => {
+		const head = 'formspec_version[6]size[8,6]';
+		const src = `${head}container[1,2]list[current_player;main;0,0;8,4]container_end[]`;
+		const parsed = parseFormspec(src);
+		const structure = containerStructure(parsed.formspec.elements);
+		const edit = must(ungroupEdit(src, parsed, structure, 0));
+		expect(applyEdit(src, edit).slice(head.length)).toBe(
+			'list[current_player;main;1,2;8,4]',
+		);
 	});
 });
 
@@ -329,6 +383,36 @@ describe('mapOffset', () => {
 		expect(
 			mapOffset(src, src.replace('label[1,1;a]\nbutton', 'x'), at),
 		).toBeNull();
+	});
+});
+
+describe('mapElementStart', () => {
+	const src = 'size[8,6]\nfield[1,1;3,1;n;L;]\nlabel[1,3;a]';
+	const at = src.indexOf('field');
+	const range = { start: at, end: src.indexOf('\nlabel') };
+
+	it('keeps the start when the type name changes', () => {
+		expect(
+			mapElementStart(src, src.replace('field[', 'textarea['), range),
+		).toEqual([at]);
+		expect(
+			mapElementStart(src, src.replace('field[', 'pwdfield['), range),
+		).toEqual([at + 3, at]);
+	});
+
+	it('prefers the shifted start when an element is inserted before it', () => {
+		const after = src.replace('\nfield', '\nbutton[0,0;1,1;b;B]\nfield');
+		expect(mapElementStart(src, after, range)[0]).toBe(after.indexOf('field'));
+	});
+
+	it('gives nothing when the change reaches past the element', () => {
+		expect(
+			mapElementStart(
+				src,
+				src.replace('field[1,1;3,1;n;L;]\nlabel', 'x'),
+				range,
+			),
+		).toEqual([]);
 	});
 });
 
@@ -738,5 +822,138 @@ describe('selectionBlock and groupEdit', () => {
 			'container[1,1]box[0,0;1,1;#f00]box[1,0;1,1;#0f0]container_end[]',
 		);
 		expect(r?.start).toBe(1);
+	});
+});
+
+describe('allowCloseEdit', () => {
+	it('adds allow_close[] after the header when missing', () => {
+		const src = 'formspec_version[9]\nsize[8,6]\nlabel[1,1;Hi]';
+		const edit = must(
+			allowCloseEdit(src, parseFormspec(src), 'allow_close[false]'),
+		);
+		expect(applyEdit(src, edit)).toBe(
+			'formspec_version[9]\nsize[8,6]\nallow_close[false]\nlabel[1,1;Hi]',
+		);
+	});
+
+	it('rewrites the last one and removes the earlier ones, which do not count', () => {
+		const src = 'size[8,6]\nallow_close[true]\nlabel[1,1;Hi]\nallow_close[no]';
+		const parsed = parseFormspec(src);
+		expect(
+			applyEdit(src, must(allowCloseEdit(src, parsed, 'allow_close[false]'))),
+		).toBe('size[8,6]\nlabel[1,1;Hi]\nallow_close[false]');
+		expect(applyEdit(src, must(allowCloseEdit(src, parsed, null)))).toBe(
+			'size[8,6]\nlabel[1,1;Hi]',
+		);
+	});
+
+	it('does nothing when unset and absent', () => {
+		const src = 'size[8,6]label[1,1;Hi]';
+		expect(allowCloseEdit(src, parseFormspec(src), null)).toBeNull();
+	});
+});
+
+describe('field flags', () => {
+	const src = [
+		'formspec_version[7]',
+		'size[8,6]',
+		'field[0.5,0.5;3,1;f1;F;]',
+		'textarea[0.5,2;3,2;ta;;]',
+		'field_close_on_enter[f1;true]',
+		'field_close_on_enter[f1;false]',
+		'field_enter_after_edit[ta;yes]',
+		'field_close_on_enter[ta;false]',
+		'field_close_on_enter[ghost;false]',
+	].join('\n');
+
+	it('links flags to the fields they act on and leaves the rest visible', () => {
+		const { elements } = parseFormspec(src).formspec;
+		const flags = associatedFieldFlags(elements);
+		expect(flags.byOwner.get(0)).toEqual({ field_close_on_enter: [2, 3] });
+		expect(flags.byOwner.get(1)).toEqual({ field_enter_after_edit: [4] });
+		expect([...flags.hidden].sort((a, b) => a - b)).toEqual([2, 3, 4]);
+		expect(
+			fieldFlagValue(elements, flags.byOwner.get(0)?.field_close_on_enter),
+		).toBe(false);
+		expect(
+			fieldFlagValue(elements, flags.byOwner.get(1)?.field_enter_after_edit),
+		).toBe(true);
+		expect(fieldFlagValue(elements, undefined)).toBeUndefined();
+	});
+
+	it('sets the last flag, removes earlier ones, and renames it with its field', () => {
+		const parsed = parseFormspec(src);
+		const own = associatedFieldFlags(parsed.formspec.elements).byOwner.get(0);
+		const edits = fieldFlagEdits(
+			src,
+			parsed,
+			0,
+			own?.field_close_on_enter,
+			'field_close_on_enter',
+			'name',
+			true,
+		);
+		const out = applyEdit(src, must(mergeEdits(src, edits)));
+		expect(out).toContain('field_close_on_enter[name;true]');
+		expect(out).not.toContain('field_close_on_enter[f1');
+	});
+
+	it('keeps a flag whose value is unchanged, and removes all of them when unset', () => {
+		const parsed = parseFormspec(src);
+		const own = associatedFieldFlags(parsed.formspec.elements).byOwner.get(1);
+		expect(
+			fieldFlagEdits(
+				src,
+				parsed,
+				1,
+				own?.field_enter_after_edit,
+				'field_enter_after_edit',
+				'ta',
+				true,
+			),
+		).toEqual([]);
+		const removed = fieldFlagEdits(
+			src,
+			parsed,
+			1,
+			own?.field_enter_after_edit,
+			'field_enter_after_edit',
+			'ta',
+			undefined,
+		);
+		expect(applyEdit(src, must(mergeEdits(src, removed)))).not.toContain(
+			'field_enter_after_edit',
+		);
+	});
+
+	it('adds a missing flag right after its field, next to an edit of the field itself', () => {
+		const s =
+			'size[8,6]\nfield[0.5,0.5;3,1;f1;F;]\nfield_enter_after_edit[f1;true]\nlabel[1,4;Hi]';
+		const parsed = parseFormspec(s);
+		const own = associatedFieldFlags(parsed.formspec.elements).byOwner.get(0);
+		const edits = [
+			must(elementEdit(s, parsed, 0, 'field[1,1;3,1;f1;F;]')),
+			...fieldFlagEdits(
+				s,
+				parsed,
+				0,
+				undefined,
+				'field_close_on_enter',
+				'f1',
+				false,
+			),
+			...fieldFlagEdits(
+				s,
+				parsed,
+				0,
+				own?.field_enter_after_edit,
+				'field_enter_after_edit',
+				'f1',
+				undefined,
+			),
+		];
+		expect(applyEdit(s, must(mergeEdits(s, edits)))).toBe(
+			'size[8,6]\nfield[1,1;3,1;f1;F;]\nfield_close_on_enter[f1;false]\nlabel[1,4;Hi]',
+		);
 	});
 });

@@ -166,6 +166,39 @@ export interface SetFocusElement {
 	force?: string;
 }
 
+/** allow_close[]: the whole body is read with is_yes() */
+export interface AllowCloseElement {
+	type: 'allow_close';
+	value: string;
+}
+
+/** field_close_on_enter[] / field_enter_after_edit[]: a flag the engine looks up by field name */
+export interface FieldFlagElement {
+	type: 'field_close_on_enter' | 'field_enter_after_edit';
+	name: string;
+	value: string;
+}
+
+/** list[location;list;X,Y;W,H;start]: W,H count slots */
+export interface ListElement {
+	type: 'list';
+	location: string;
+	list: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	/** Index of the first slot shown; undefined when omitted or empty */
+	start?: number;
+}
+
+/** listring[], or listring[location;list] when both are given */
+export interface ListringElement {
+	type: 'listring';
+	location?: string;
+	list?: string;
+}
+
 export interface CheckboxElement {
 	type: 'checkbox';
 	x: number;
@@ -307,6 +340,10 @@ export type Element =
 	| TextlistElement
 	| PwdfieldElement
 	| SetFocusElement
+	| AllowCloseElement
+	| FieldFlagElement
+	| ListElement
+	| ListringElement
 	| CheckboxElement
 	| BgcolorElement
 	| TooltipElement
@@ -370,6 +407,11 @@ const SUPPORTED = new Set([
 	'textlist',
 	'pwdfield',
 	'set_focus',
+	'allow_close',
+	'field_close_on_enter',
+	'field_enter_after_edit',
+	'list',
+	'listring',
 	'checkbox',
 	'bgcolor',
 	'tooltip',
@@ -697,6 +739,66 @@ function parseSetFocus(p: Parser, body: string): boolean {
 	return true;
 }
 
+function parseFieldFlag(
+	p: Parser,
+	type: FieldFlagElement['type'],
+	body: string,
+): boolean {
+	const args = p.args(type, body, 2, 2);
+	if (!args) return false;
+	p.push({ type, name: args[0], value: args[1] });
+	return true;
+}
+
+function parseList(p: Parser, body: string): boolean {
+	const args = p.args('list', body, 4, 5);
+	if (!args) return false;
+	const pos = p.vec2('list', 'position', args[2]);
+	if (!pos) return false;
+	if (!p.vec2('list', 'size', args[3])) return false;
+	// Slot counts are read with stoi, so 2.5 is 2
+	const [w, h] = splitEscaped(args[3], ',').map(atoi);
+	const start = args.length === 5 && args[4] !== '' ? atoi(args[4]) : undefined;
+	if (w <= 0 || h <= 0 || (start ?? 0) < 0) {
+		p.report(
+			'error',
+			'list: slot counts must be at least 1 and the start index at least 0; skipped',
+		);
+		return false;
+	}
+	if (!p.header.size)
+		p.report('warning', 'list: used without a size[] element');
+	const el: ListElement = {
+		type: 'list',
+		location: args[0],
+		list: args[1],
+		x: pos.x,
+		y: pos.y,
+		w,
+		h,
+	};
+	if (start !== undefined) el.start = start;
+	p.push(el);
+	return true;
+}
+
+function parseListring(p: Parser, body: string): boolean {
+	if (body === '') {
+		p.push({ type: 'listring' });
+		return true;
+	}
+	const parts = splitEscaped(body, ';');
+	if (parts.length !== 2) {
+		p.report(
+			'error',
+			`listring: expected no arguments or 2 separated by ';', got ${parts.length}; skipped`,
+		);
+		return false;
+	}
+	p.push({ type: 'listring', location: parts[0], list: parts[1] });
+	return true;
+}
+
 function parseCheckbox(p: Parser, body: string): boolean {
 	const args = p.args('checkbox', body, 3, 4);
 	if (!args) return false;
@@ -1021,6 +1123,16 @@ function parseBodyElement(p: Parser, text: string) {
 	else if (name === 'pwdfield') handled = parsePwdfield(p, body);
 	else if (name === 'set_focus') handled = parseSetFocus(p, body);
 	else if (name === 'checkbox') handled = parseCheckbox(p, body);
+	else if (name === 'allow_close') {
+		p.push({ type: 'allow_close', value: body });
+		handled = true;
+	} else if (
+		name === 'field_close_on_enter' ||
+		name === 'field_enter_after_edit'
+	)
+		handled = parseFieldFlag(p, name, body);
+	else if (name === 'list') handled = parseList(p, body);
+	else if (name === 'listring') handled = parseListring(p, body);
 	else if (name === 'container') handled = parseContainer(p, body);
 	else if (name === 'scroll_container') handled = parseScrollContainer(p, body);
 	else if (name === 'scrollbar') handled = parseScrollBar(p, body);

@@ -21,6 +21,7 @@ import {
 	type Formspec,
 	isButtonElement,
 	type LabelElement,
+	type ListElement,
 	type PwdfieldElement,
 	type ScrollbarElement,
 	type TabheaderElement,
@@ -94,6 +95,19 @@ export interface BoxLayout {
 	rect: Rect;
 	clip: Rect;
 	color: Color;
+}
+
+/** GUIInventoryList::Options::slotbg_n */
+export const SLOT_BG: Color = { r: 128, g: 128, b: 128, a: 255 };
+
+/** Slots of an inventory list; the preview has no inventory, so every slot is drawn empty */
+export interface ListLayout {
+	kind: 'list';
+	element: ListElement;
+	rect: Rect;
+	clip: Rect;
+	slots: Rect[];
+	slotColor: Color;
 }
 
 export interface FieldLayout {
@@ -247,6 +261,7 @@ export type ElementLayout =
 	| ButtonLayout
 	| LabelLayout
 	| BoxLayout
+	| ListLayout
 	| FieldLayout
 	| TextareaLayout
 	| TextlistLayout
@@ -498,6 +513,38 @@ function layoutBox(
 		a: 0,
 	};
 	return { kind: 'box', element: el, rect, clip: intersect(rect, clip), color };
+}
+
+/** parseList with real coordinates: slots one imgsize wide, a quarter imgsize apart */
+function layoutList(
+	el: ListElement,
+	imgsize: number,
+	form: Rect,
+	clip: Rect,
+): ListLayout {
+	const spacing = f(f(imgsize * 0.25) + imgsize);
+	const x = form.x1 + Math.trunc(f(f(el.x) * imgsize));
+	const y = form.y1 + Math.trunc(f(f(el.y) * imgsize));
+	const rect = {
+		x1: x,
+		y1: y,
+		x2: Math.trunc(f(f(x + f((el.w - 1) * spacing)) + imgsize)),
+		y2: Math.trunc(f(f(y + f((el.h - 1) * spacing)) + imgsize)),
+	};
+	const slots: Rect[] = [];
+	for (let i = 0; i < el.w * el.h; i++) {
+		const sx = x + Math.trunc(f((i % el.w) * spacing));
+		const sy = y + Math.trunc(f(Math.trunc(i / el.w) * spacing));
+		slots.push({ x1: sx, y1: sy, x2: sx + imgsize, y2: sy + imgsize });
+	}
+	return {
+		kind: 'list',
+		element: el,
+		rect,
+		clip: intersect(rect, clip),
+		slots,
+		slotColor: SLOT_BG,
+	};
 }
 
 function layoutField(
@@ -957,6 +1004,7 @@ function resolveInitialFocus(
 /** legacySortElements priorities for formspec_version < 3 */
 function legacyPriority(el: Element): number {
 	if (el.type === 'box') return -2;
+	if (el.type === 'list') return 3;
 	if (el.type === 'label') return 4;
 	return 0;
 }
@@ -1436,6 +1484,7 @@ export function layoutFormspec(
 					form,
 					header.version < 3 ? withScroll(screenRect) : clipNow(),
 				);
+			if (el.type === 'list') return layoutList(el, imgsize, form, clipNow());
 			if (el.type === 'field' || el.type === 'pwdfield')
 				return layoutField(el, imgsize, font, form, clipNow());
 			if (el.type === 'textarea')
@@ -1801,6 +1850,12 @@ export function elementAt(layout: Layout, x: number, y: number): number | null {
 			pointInside(el.clip, x, y)
 		)
 			return i;
+		// GUIInventoryList::isPointInside: only the slots, not the gaps
+		if (
+			el?.kind === 'list' &&
+			el.slots.some((r) => pointInside(intersect(r, el.clip), x, y))
+		)
+			return i;
 	}
 	return null;
 }
@@ -1958,6 +2013,7 @@ export function editBox(layout: Layout, i: number): Rect | null {
 	if (
 		el.kind === 'button' ||
 		el.kind === 'box' ||
+		el.kind === 'list' ||
 		el.kind === 'field' ||
 		el.kind === 'textarea' ||
 		el.kind === 'textlist' ||

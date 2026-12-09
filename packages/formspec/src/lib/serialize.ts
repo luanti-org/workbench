@@ -55,6 +55,19 @@ export function serializeElement(el: Element): string {
 			return `pwdfield[${formatNumber(el.x)},${formatNumber(el.y)};${formatNumber(el.w)},${formatNumber(el.h)};${el.name};${formspecEscape(el.label)}]`;
 		case 'set_focus':
 			return `set_focus[${el.name}${el.force !== undefined ? `;${el.force}` : ''}]`;
+		case 'allow_close':
+			return `allow_close[${el.value}]`;
+		case 'field_close_on_enter':
+		case 'field_enter_after_edit':
+			return `${el.type}[${el.name};${el.value}]`;
+		case 'list': {
+			const start = el.start === undefined ? '' : `;${el.start}`;
+			return `list[${el.location};${el.list};${formatNumber(el.x)},${formatNumber(el.y)};${el.w},${el.h}${start}]`;
+		}
+		case 'listring':
+			return el.location === undefined && el.list === undefined
+				? 'listring[]'
+				: `listring[${el.location ?? ''};${el.list ?? ''}]`;
 		case 'checkbox': {
 			const sel = el.selected === undefined ? '' : `;${el.selected}`;
 			return `checkbox[${formatNumber(el.x)},${formatNumber(el.y)};${el.name};${formspecEscape(el.label)}${sel}]`;

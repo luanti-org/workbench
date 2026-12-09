@@ -10,6 +10,7 @@ import {
 	intersect,
 	type LabelLayout,
 	type Layout,
+	type ListLayout,
 	type Rect,
 	skinScale,
 	type TabheaderLayout,
@@ -67,6 +68,15 @@ function fill(
 	if (c.x2 <= c.x1 || c.y2 <= c.y1 || color.a === 0) return;
 	ctx.fillStyle = cssColor(color);
 	ctx.fillRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
+}
+
+/** GUIInventoryList::draw: each slot's fill starts one pixel above its clipped rect */
+function drawList(ctx: CanvasRenderingContext2D, el: ListLayout) {
+	for (const slot of el.slots) {
+		const c = intersect(slot, el.clip);
+		if (c.x2 <= c.x1 || c.y2 <= c.y1) continue;
+		fill(ctx, el.slotColor, { ...c, y1: c.y1 - 1 });
+	}
 }
 
 /** CGUISkin::drawColored3DButtonPaneStandard / ...Pressed */
@@ -692,6 +702,7 @@ export function renderFormspec(
 			drawButton(ctx, layout.font, el, options.buttonState?.(i) ?? 'default');
 		else if (el?.kind === 'label') drawLabel(ctx, layout.font, el);
 		else if (el?.kind === 'box') fill(ctx, el.color, el.rect, el.clip);
+		else if (el?.kind === 'list') drawList(ctx, el);
 		else if (el?.kind === 'field')
 			drawField(ctx, layout.font, el, i === focused);
 		else if (el?.kind === 'textarea')

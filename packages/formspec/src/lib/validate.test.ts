@@ -66,6 +66,21 @@ describe('validateFormspec', () => {
 		]);
 	});
 
+	it('warns on field flags without a field and listring[] without two lists', () => {
+		const parsed = parseFormspec(
+			'formspec_version[6]size[8,6]field_close_on_enter[f1;false]field_enter_after_edit[ghost;true]field_close_on_enter[;true]' +
+				'listring[]list[current_player;main;0,0;1,1;]listring[]list[current_player;craft;0,2;1,1;]listring[]listring[a;b]field[0,0;3,1;f1;F;]' +
+				'textarea[0,2;3,2;ta;;]field_close_on_enter[ta;false]field_enter_after_edit[ta;true]',
+		);
+		expect(validateFormspec(parsed).map((d) => d.message)).toEqual([
+			'field_enter_after_edit: no field named "ghost"',
+			'field_close_on_enter: field name is empty',
+			'listring[] needs two list[] before it, found 0',
+			'listring[] needs two list[] before it, found 1',
+			'field_close_on_enter: "ta" is a textarea, where Enter adds a line',
+		]);
+	});
+
 	it('warns when a nameless textarea has neither label nor default text', () => {
 		const parsed = parseFormspec(
 			'formspec_version[6]size[8,6]textarea[0,0;3,1;;;]textarea[0,1;3,1;;Label;]textarea[0,2;3,1;;;Default]',

@@ -114,10 +114,14 @@ const vecHeaders = [
 		<div>
 			<h3 class="mb-1 text-sm font-semibold">Form and Window</h3>
 			<p class="text-base-content/75">
-				The Form tab edits the form's header elements and <code>bgcolor[]</code> in the source: a change is written
+				The Form tab edits the form's header elements, <code>bgcolor[]</code> and <code>allow_close[]</code> in the source: a change is written
 				when you leave the field or press Enter, and clearing a group removes its element. The fullscreen colour and
 				opacity there are client settings, used when <code>bgcolor[]</code> turns the fullscreen background on
 				without a colour of its own.
+			</p>
+			<p class="text-base-content/75 mt-1">
+				<code>field_close_on_enter[]</code> and <code>field_enter_after_edit[]</code> are edited with the field they
+				name and follow it when it is renamed or deleted; one that names no field stays in the Elements list.
 			</p>
 			<p class="text-base-content/75 mt-1">
 				The Window tab sets the client: element sizes depend on the window size, <code>gui_scaling</code> and the
@@ -131,9 +135,10 @@ const vecHeaders = [
 			<p class="text-base-content/75">
 				<code>size</code>, <code>position</code>, <code>anchor</code>, <code>padding</code>, <code>bgcolor</code>,
 				<code>button</code>, <code>button_exit</code>, <code>button_url</code>, <code>button_url_exit</code>,
-				<code>label</code>, <code>vertlabel</code>, <code>box</code>, <code>field</code>,
+				<code>label</code>, <code>vertlabel</code>, <code>box</code>, <code>list</code>, <code>field</code>,
 				<code>pwdfield</code>, <code>textarea</code>, <code>textlist</code>, <code>checkbox</code>,
 				<code>scrollbar</code>, <code>scrollbaroptions</code>, <code>tabheader</code>, <code>dropdown</code>, <code>set_focus</code>, <code>tooltip</code>,
+				<code>allow_close</code>, <code>field_close_on_enter</code>, <code>field_enter_after_edit</code>, <code>listring</code>,
 				<code>container</code> and <code>scroll_container</code>. Other elements
 				are listed under the source as not shown yet. Before formspec_version 3 the engine draws boxes behind buttons
 				and labels after everything else.
@@ -282,6 +287,22 @@ const vecHeaders = [
 						/>
 					</label>
 				</fieldset>
+
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">allow_close[]</legend>
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Close with Escape</span>
+						<select name="fsAllowClose" data-header="allow_close" class="select select-sm">
+							<option value="">(not set: true)</option>
+							<option value="true">true</option>
+							<option value="false">false</option>
+						</select>
+					</label>
+					<span class="text-base-content/60 text-xs">
+						<code>*_exit[]</code> elements and <code>core.close_formspec()</code> close the form either way.
+						Needs formspec_version 9 (5.12).
+					</span>
+				</fieldset>
 			</section>
 
 			<!-- Window --------------------------------------------------------------------->
@@ -410,7 +431,7 @@ const vecHeaders = [
 						>
 							<Plus size={16} aria-hidden="true" />
 						</summary>
-						<ul class="menu dropdown-content bg-base-100 rounded-box border-base-300 z-10 mt-1 w-44 border p-1 shadow-lg">
+						<ul class="menu dropdown-content bg-base-100 rounded-box border-base-300 z-10 mt-1 w-56 border p-1 shadow-lg">
 							{
 								ELEMENT_DEFAULTS.map((d) => (
 									<li>
@@ -420,6 +441,9 @@ const vecHeaders = [
 									</li>
 								))
 							}
+							<li>
+								<button type="button" id="add-ring" class="text-sm">List ring…</button>
+							</li>
 						</ul>
 					</details>
 					<button
@@ -471,6 +495,17 @@ const vecHeaders = [
 						disabled
 					>
 						<X size={16} aria-hidden="true" />
+					</button>
+				</div>
+				<div id="ring-row" class="mt-1 hidden">
+					<button
+						type="button"
+						id="ring-open"
+						class="btn btn-sm btn-ghost bg-base-100 w-full justify-start gap-2 overflow-hidden border border-dashed text-sm font-normal"
+						title="Where shift-click moves items"
+					>
+						<span class="badge badge-sm shrink-0">List ring</span>
+						<span id="ring-summary" class="truncate"></span>
 					</button>
 				</div>
 			</fieldset>
@@ -595,6 +630,50 @@ const vecHeaders = [
 						</label>
 					</div>
 
+					<div id="props-list" class="hidden flex-col gap-2">
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Inventory location</span>
+							<input
+								name="lstLocation"
+								type="text"
+								spellcheck="false"
+								placeholder="current_player"
+								class="input input-sm font-mono"
+							/>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">List name</span>
+							<input name="lstList" type="text" spellcheck="false" placeholder="main" class="input input-sm font-mono" />
+						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="lstX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="lstY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Columns</span>
+								<input name="lstW" type="number" min="1" step="1" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Rows</span>
+								<input name="lstH" type="number" min="1" step="1" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Starting item index</span>
+							<input name="lstStart" type="number" min="0" step="1" placeholder="0" class="input input-sm" />
+						</label>
+						<span class="text-base-content/60 text-xs">
+							Slots are drawn empty: the preview has no inventory. In game only the slots the list has are shown.
+						</span>
+					</div>
+
 					<div id="props-field" class="hidden flex-col gap-2">
 						<label class="flex flex-col gap-1">
 							<span class="label text-xs">Type</span>
@@ -644,6 +723,25 @@ const vecHeaders = [
 							<span class="label text-xs">Default</span>
 							<textarea name="fldAreaDefault" rows="3" class="textarea textarea-sm w-full"></textarea>
 						</label>
+						<label id="props-fld-close-on-enter" class="flex flex-col gap-1">
+							<span class="label text-xs">Close on Enter (field_close_on_enter)</span>
+							<select name="fldCloseOnEnter" class="select select-sm">
+								<option value="">(not set: true)</option>
+								<option value="true">true</option>
+								<option value="false">false: submit, stay open</option>
+							</select>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Enter after edit, Android (field_enter_after_edit)</span>
+							<select name="fldEnterAfterEdit" class="select select-sm">
+								<option value="">(not set: false)</option>
+								<option value="true">true</option>
+								<option value="false">false</option>
+							</select>
+						</label>
+						<span id="props-fld-flags-hint" class="text-base-content/60 hidden text-xs">
+							These need a name.
+						</span>
 					</div>
 
 					<div id="props-textlist" class="hidden flex-col gap-2">
@@ -968,6 +1066,17 @@ const vecHeaders = [
 						</label>
 					</div>
 
+					<div id="props-field-flag" class="hidden flex-col gap-2">
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Field name</span>
+							<input name="ffName" type="text" spellcheck="false" class="input input-sm font-mono" />
+						</label>
+						<label class="label mt-1 cursor-pointer gap-2 text-xs">
+							<input name="ffValue" type="checkbox" class="checkbox checkbox-xs" />
+							<span id="props-ff-label"></span>
+						</label>
+					</div>
+
 					<div id="props-tooltip" class="hidden flex-col gap-2">
 						<div id="props-tt-area" class="hidden flex-col gap-2">
 							<div class="grid grid-cols-2 gap-2">
@@ -1103,6 +1212,59 @@ const vecHeaders = [
 		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
 	</dialog>
 
+	<dialog id="ring-dialog" class="modal">
+		<div class="modal-box max-w-xl">
+			<h3 class="mb-1 text-lg font-bold">List ring</h3>
+			<p class="text-base-content/70 mb-3 text-sm">
+				Shift-clicking an item in a list moves it to the list that list sends to. A list you send items to without
+				giving it a rule sends them back to where its chain started, shown in grey as an implicit rule.
+			</p>
+			<div id="ring-rules" class="flex flex-col gap-2"></div>
+			<p id="ring-empty" class="text-base-content/60 text-sm">No rules: shift-click moves nothing.</p>
+			<template id="ring-rule-tpl">
+				<div class="flex items-center gap-2">
+					<select data-from class="select select-sm min-w-0 flex-1 font-mono" aria-label="From list"></select>
+					<span aria-hidden="true">→</span>
+					<select data-to class="select select-sm min-w-0 flex-1 font-mono" aria-label="To list"></select>
+					<button type="button" data-remove class="btn btn-sm btn-square btn-ghost" title="Remove rule" aria-label="Remove rule">
+						<X size={16} aria-hidden="true" />
+					</button>
+				</div>
+			</template>
+			<template id="ring-implicit-tpl">
+				<div class="text-base-content/60 flex items-center gap-2 text-sm" title="Implied by the ring order; add a rule for this list to change it">
+					<span data-from class="min-w-0 flex-1 truncate px-3 font-mono"></span>
+					<span aria-hidden="true">→</span>
+					<span data-to class="min-w-0 flex-1 truncate px-3 font-mono"></span>
+					<span class="badge badge-sm badge-ghost w-16 shrink-0">implicit</span>
+				</div>
+			</template>
+			<button type="button" id="ring-add-rule" class="btn btn-sm btn-outline mt-2">
+				<Plus size={16} aria-hidden="true" /> Add rule
+			</button>
+			<details class="mt-3">
+				<summary class="cursor-pointer text-sm">Use a list that is not in this form</summary>
+				<div class="mt-2 flex items-end gap-2">
+					<label class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="label text-xs">Inventory location</span>
+						<input id="ring-other-location" type="text" spellcheck="false" placeholder="current_player" class="input input-sm font-mono" />
+					</label>
+					<label class="flex min-w-0 flex-1 flex-col gap-1">
+						<span class="label text-xs">List name</span>
+						<input id="ring-other-list" type="text" spellcheck="false" placeholder="main" class="input input-sm font-mono" />
+					</label>
+					<button type="button" id="ring-other-add" class="btn btn-sm btn-outline">Add</button>
+				</div>
+			</details>
+			<ul id="ring-problems" class="text-error mt-3 list-disc pl-5 text-sm empty:hidden"></ul>
+			<div class="modal-action">
+				<button type="button" id="ring-cancel" class="btn btn-ghost">Cancel</button>
+				<button type="button" id="ring-apply" class="btn btn-primary">Apply</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
 	<dialog id="project-error-dialog" class="modal">
 		<div class="modal-box">
 			<h3 class="mb-2 text-lg font-bold">Could not open project</h3>
@@ -1203,7 +1365,9 @@ const vecHeaders = [
 	import { createSessionStore } from '@workbench/storage/session';
 	import { type Color, parseColor } from './lib/color';
 	import {
+		allowCloseEdit,
 		appendElementEdit,
+		associatedFieldFlags,
 		associatedTooltips,
 		type BoxGeom,
 		bgcolorEdit,
@@ -1217,23 +1381,34 @@ const vecHeaders = [
 		elementEdit,
 		elementName,
 		elementRange,
+		FIELD_FLAG_TYPES,
+		type FieldFlagAssociations,
+		type FieldFlagType,
+		fieldFlagApplies,
+		fieldFlagEdits,
+		fieldFlagValue,
 		type FormSize,
 		formResizeSides,
 		geomRange,
 		groupEdit,
 		headerEdit,
-		mapOffset,
+		mapElementStart,
 		mergeEdits,
 		moveStepEdit,
+		positionArg,
 		positionRange,
 		type ResizeSide,
 		resizeBox,
 		resizeFormSize,
+		resizeListGeom,
+		ringEdit,
 		selectionBlock,
 		type SourceEdit,
+		slotsToUnits,
 		snap,
 		type TooltipAssociations,
 		ungroupEdit,
+		unitsToSlots,
 		unnamedSizedBox,
 	} from './lib/edit';
 	import {
@@ -1287,7 +1462,21 @@ const vecHeaders = [
 	} from './lib/project';
 	import { type CheckboxImages, FONT_FAMILY, renderFormspec } from './lib/render';
 	import { type ArrowVisibility, clampScroll, type ScrollbarLayout, scrollbarPartAt, scrollPosAtMouse } from './lib/scrollbar';
+	import {
+		effectiveRules,
+		encodeRing,
+		implicitRules,
+		minimalRules,
+		type InvList,
+		listKey,
+		type RingRule,
+		ringEntries,
+		ringRules,
+		ruleProblems,
+		rulesKey,
+	} from './lib/ring';
 	import { formatNumber, serializeElement, serializeHeaderElement } from './lib/serialize';
+	import { isYes } from './lib/tokenize';
 	import { diagnosticSeverity, diagnosticSummary, validateFormspec } from './lib/validate';
 	import arimoUrl from './assets/Arimo-Regular.ttf?url';
 	import checkbox16Url from './assets/checkbox_16.png?url';
@@ -1307,6 +1496,18 @@ const vecHeaders = [
 	const workspaceEl = document.querySelector<HTMLElement>('#tool-workspace');
 	const elementsList = $<HTMLUListElement>('#elements-list');
 	const elementsEmpty = $('#elements-empty');
+	const ringRow = $('#ring-row');
+	const ringSummary = $('#ring-summary');
+	const ringDialog = $<HTMLDialogElement>('#ring-dialog');
+	const ringRulesEl = $('#ring-rules');
+	const ringEmpty = $('#ring-empty');
+	const ringRuleTpl = $<HTMLTemplateElement>('#ring-rule-tpl');
+	const ringImplicitTpl = $<HTMLTemplateElement>('#ring-implicit-tpl');
+	const ringAddRule = $<HTMLButtonElement>('#ring-add-rule');
+	const ringOtherLocation = $<HTMLInputElement>('#ring-other-location');
+	const ringOtherList = $<HTMLInputElement>('#ring-other-list');
+	const ringProblems = $('#ring-problems');
+	const ringApply = $<HTMLButtonElement>('#ring-apply');
 	const elementRowTpl = $<HTMLTemplateElement>('#element-row-tpl');
 	const addElementMenu = $<HTMLDetailsElement>('#add-element-menu');
 	const moveElementUpBtn = $<HTMLButtonElement>('#move-element-up');
@@ -1324,10 +1525,13 @@ const vecHeaders = [
 	const propsLabel = $('#props-label');
 	const propsLblArea = $('#props-lbl-area');
 	const propsBox = $('#props-box');
+	const propsList = $('#props-list');
 	const propsField = $('#props-field');
 	const propsFldNameConflict = $('#props-fld-name-conflict');
 	const propsFldNameHint = $('#props-fld-name-hint');
 	const propsFldDefault = $('#props-fld-default');
+	const propsFldCloseOnEnter = $('#props-fld-close-on-enter');
+	const propsFldFlagsHint = $('#props-fld-flags-hint');
 	const propsFldAreaDefault = $('#props-fld-area-default');
 	const propsTextlist = $('#props-textlist');
 	const propsTlNameConflict = $('#props-tl-name-conflict');
@@ -1343,6 +1547,8 @@ const vecHeaders = [
 	const propsDdNameConflict = $('#props-dd-name-conflict');
 	const propsCbNameConflict = $('#props-cb-name-conflict');
 	const propsSetFocus = $('#props-set-focus');
+	const propsFieldFlag = $('#props-field-flag');
+	const propsFfLabel = $('#props-ff-label');
 	const propsTooltip = $('#props-tooltip');
 	const propsTtArea = $('#props-tt-area');
 	const propsTtName = $('#props-tt-name');
@@ -1479,6 +1685,7 @@ const vecHeaders = [
 	let parsed: ParseResult;
 	let parsedSource = '';
 	let assoc: TooltipAssociations = { byOwner: new Map(), hidden: new Set() };
+	let flags: FieldFlagAssociations = { byOwner: new Map(), hidden: new Set() };
 	let dupNames = new Set<string>();
 	let structure: ContainerStructure = containerStructure([]);
 	let layout: Layout;
@@ -1551,6 +1758,7 @@ const vecHeaders = [
 		)
 			return el;
 		if (el.type === 'tooltip' && el.mode === 'area') return el;
+		if (el.type === 'list') return { x: el.x, y: el.y, w: slotsToUnits(el.w), h: slotsToUnits(el.h) };
 		if (el.type === 'dropdown') return { x: el.x, y: el.y, w: el.w, h: el.h ?? 1 };
 		if (el.type === 'container' && el.scroll) return { x: el.x, y: el.y, w: el.scroll.w, h: el.scroll.h };
 		if (el.type === 'label' && el.w !== undefined && el.h !== undefined && (el.w !== 0 || el.h !== 0))
@@ -1777,7 +1985,9 @@ const vecHeaders = [
 		elements[drag.i] = (
 			el.type === 'container' && el.scroll && drag.side
 				? { ...el, x: drag.cur.x, y: drag.cur.y, scroll: { ...el.scroll, w: drag.cur.w, h: drag.cur.h } }
-				: drag.side
+				: el.type === 'list' && drag.side
+					? { ...el, x: drag.cur.x, y: drag.cur.y, w: unitsToSlots(drag.cur.w), h: unitsToSlots(drag.cur.h) }
+					: drag.side
 					? { ...el, ...drag.cur }
 					: { ...el, x: drag.cur.x, y: drag.cur.y }
 		) as FormspecElement;
@@ -1871,6 +2081,9 @@ const vecHeaders = [
 
 	// ---- form tab <-> header elements ---------------------------------------------
 
+	/** A Form tab group: a header element, or a form-wide body element */
+	type FormGroup = HeaderKey | 'bgcolor' | 'allow_close';
+
 	const lastBgcolor = (): BgcolorElement | undefined =>
 		parsed.formspec.elements.findLast((el): el is BgcolorElement => el.type === 'bgcolor');
 
@@ -1892,6 +2105,8 @@ const vecHeaders = [
 		set('fsBgColor', bg?.color);
 		set('fsBgFullscreen', bg?.fullscreen ?? '');
 		set('fsBgFullscreenColor', bg?.fbgcolor);
+		const ac = parsed.formspec.elements.findLast((el) => el.type === 'allow_close');
+		set('fsAllowClose', ac?.type === 'allow_close' ? String(isYes(ac.value)) : '');
 	}
 
 	/** A field's number: undefined when empty, NaN when not a number */
@@ -1903,7 +2118,7 @@ const vecHeaders = [
 	const VEC_DEFAULTS = { position: DEFAULT_POSITION, anchor: DEFAULT_ANCHOR, padding: DEFAULT_PADDING };
 
 	/** The element text for a Form tab group: a string, null to remove, or undefined when the fields are invalid */
-	function groupText(group: HeaderKey | 'bgcolor'): string | null | undefined {
+	function groupText(group: FormGroup): string | null | undefined {
 		const header = { ...parsed.formspec.header };
 		switch (group) {
 			case 'version': {
@@ -1946,17 +2161,23 @@ const vecHeaders = [
 				const [color, fullscreen, fbgcolor] = args;
 				return serializeElement({ type: 'bgcolor', color, fullscreen, fbgcolor });
 			}
+			case 'allow_close': {
+				const v = field('fsAllowClose').value;
+				return v ? serializeElement({ type: 'allow_close', value: v }) : null;
+			}
 		}
 	}
 
-	function commitGroup(group: HeaderKey | 'bgcolor') {
+	function commitGroup(group: FormGroup) {
 		const text = groupText(group);
 		const edit =
 			text === undefined
 				? null
 				: group === 'bgcolor'
 					? bgcolorEdit(source.value, parsed, text)
-					: headerEdit(source.value, parsed, group, text);
+					: group === 'allow_close'
+						? allowCloseEdit(source.value, parsed, text)
+						: headerEdit(source.value, parsed, group, text);
 		if (edit && source.value.slice(edit.start, edit.end) !== edit.text) replaceSource(edit, true);
 		// Shows the written values, or puts back the source's after invalid input
 		syncFormFields();
@@ -1964,21 +2185,23 @@ const vecHeaders = [
 
 	// ---- elements tab <-> body elements ------------------------------------------
 
-	/** Element indices shown in the Elements list (omits form-level bgcolor[] and associated tooltips) */
+	/** Form-wide elements, associated tooltips and field flags: edited elsewhere, so not in the Elements list */
+	const isUnlisted = (el: FormspecElement, i: number) =>
+		el.type === 'bgcolor' ||
+		el.type === 'listring' ||
+		el.type === 'allow_close' ||
+		assoc.hidden.has(i) ||
+		flags.hidden.has(i);
+
+	/** Element indices shown in the Elements list */
 	const listedIndices = (): number[] =>
 		parsed.formspec.elements
-			.map((el, i) =>
-				el.type === 'bgcolor' || assoc.hidden.has(i) || structure.startOf.has(i) ? -1 : i,
-			)
+			.map((el, i) => (isUnlisted(el, i) || structure.startOf.has(i) ? -1 : i))
 			.filter((i) => i !== -1);
 
 	/** Indices the list steps over when moving: what it does not show, bgcolor[] included */
 	const unlistedIndices = (): Set<number> =>
-		new Set(
-			parsed.formspec.elements.flatMap((el, i) =>
-				el.type === 'bgcolor' || assoc.hidden.has(i) ? [i] : [],
-			),
-		);
+		new Set(parsed.formspec.elements.flatMap((el, i) => (isUnlisted(el, i) ? [i] : [])));
 
 	const blockAt = (i: number) => blockOf(structure, parsed.formspec.elements.length, i);
 
@@ -2007,6 +2230,8 @@ const vecHeaders = [
 				return el.text.replace(/\s+/g, ' ') || '(empty)';
 			case 'box':
 				return el.color || '(transparent)';
+			case 'list':
+				return `${el.location}; ${el.list} (${el.w}×${el.h})`;
 			case 'field':
 				return el.label && el.name
 					? `${el.label} (${el.name})`
@@ -2022,6 +2247,11 @@ const vecHeaders = [
 				return el.label && el.name ? `${el.label} (${el.name})` : el.label || el.name || '(empty)';
 			case 'set_focus':
 				return el.force ? `${el.name} (force)` : el.name || '(empty)';
+			case 'field_close_on_enter':
+			case 'field_enter_after_edit':
+				return `${el.name || '(no name)'}: ${isYes(el.value) ? 'true' : 'false'}`;
+			case 'listring':
+				return el.location === undefined ? 'last two lists' : `${el.location}; ${el.list}`;
 			case 'tooltip': {
 				const text = el.text.replace(/\s+/g, ' ');
 				if (el.mode === 'name') return text ? `${el.name}: ${text}` : el.name || '(empty)';
@@ -2051,6 +2281,7 @@ const vecHeaders = [
 				return el.body.replace(/\s+/g, ' ');
 			case 'container_end':
 			case 'bgcolor':
+			case 'allow_close':
 				return '';
 		}
 	}
@@ -2084,6 +2315,13 @@ const vecHeaders = [
 			doomed.add(i);
 			const ttIdx = assoc.byOwner.get(i);
 			if (ttIdx !== undefined) doomed.add(ttIdx);
+		}
+		for (const [owner, own] of flags.byOwner) {
+			if (!doomed.has(owner)) continue;
+			for (const type of FIELD_FLAG_TYPES) {
+				const kept = [...flags.byOwner].some(([o, f]) => !doomed.has(o) && f[type] === own[type]);
+				if (!kept) for (const j of own[type] ?? []) doomed.add(j);
+			}
 		}
 		const edits: SourceEdit[] = [];
 		for (const i of doomed) {
@@ -2154,6 +2392,7 @@ const vecHeaders = [
 			return row;
 		});
 		elementsList.replaceChildren(...rows);
+		renderRingRow();
 		const selectedPos = selected === null ? -1 : indices.indexOf(selected);
 		moveElementUpBtn.disabled = selectedPos === -1 || !stepOf(-1);
 		moveElementDownBtn.disabled = selectedPos === -1 || !stepOf(1);
@@ -2165,6 +2404,139 @@ const vecHeaders = [
 		if (reveal && selectedRow) (selectedRow as HTMLElement).scrollIntoView({ block: 'nearest' });
 	}
 
+	// ---- shift-click ring ----------------------------------------------------------
+
+	const listLabel = (l: InvList) => `${l.location}; ${l.list}`;
+	const formRules = () => ringRules(ringEntries(parsed.formspec.elements));
+
+	function renderRingRow() {
+		const els = parsed.formspec.elements;
+		ringRow.classList.toggle(
+			'hidden',
+			!els.some((el) => el.type === 'list' || el.type === 'listring'),
+		);
+		const rules = formRules();
+		ringSummary.textContent = rules.length
+			? rules.map((r) => `${r.from.list} → ${r.to.list}`).join(', ')
+			: 'none';
+	}
+
+	/** The dialog's rules, and the lists its menus offer: the form's, then any others it used or added */
+	let ringDraft: RingRule[] = [];
+	let ringOriginal = '';
+	let ringPool: InvList[] = [];
+	let formListKeys = new Set<string>();
+
+	function addToPool(l: InvList) {
+		if (!ringPool.some((p) => listKey(p) === listKey(l))) ringPool.push(l);
+	}
+
+	function openRingDialog() {
+		addElementMenu.open = false;
+		const rules = formRules();
+		ringDraft = minimalRules(rules).map((r) => ({ ...r }));
+		ringOriginal = rulesKey(rules);
+		ringPool = [];
+		for (const el of parsed.formspec.elements)
+			if (el.type === 'list') addToPool({ location: el.location, list: el.list });
+		formListKeys = new Set(ringPool.map(listKey));
+		for (const r of rules) {
+			addToPool(r.from);
+			addToPool(r.to);
+		}
+		ringOtherLocation.value = '';
+		ringOtherList.value = '';
+		renderRingDialog();
+		ringDialog.showModal();
+	}
+
+	function ringSelect(select: HTMLSelectElement, value: InvList, onPick: (l: InvList) => void) {
+		select.replaceChildren(
+			...ringPool.map((l, i) => {
+				const opt = document.createElement('option');
+				opt.value = String(i);
+				opt.textContent = formListKeys.has(listKey(l)) ? listLabel(l) : `${listLabel(l)} (not in form)`;
+				return opt;
+			}),
+		);
+		select.value = String(ringPool.findIndex((l) => listKey(l) === listKey(value)));
+		select.addEventListener('change', () => {
+			onPick(ringPool[Number(select.value)]);
+			renderRingDialog();
+		});
+	}
+
+	function renderRingDialog() {
+		const problems = ruleProblems(ringDraft);
+		const bad = new Set(problems.map((p) => p.index));
+		ringRulesEl.replaceChildren(
+			...ringDraft.map((rule, i) => {
+				const row = ringRuleTpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+				const from = row.querySelector<HTMLSelectElement>('[data-from]')!;
+				const to = row.querySelector<HTMLSelectElement>('[data-to]')!;
+				ringSelect(from, rule.from, (l) => (rule.from = l));
+				ringSelect(to, rule.to, (l) => (rule.to = l));
+				from.classList.toggle('select-error', bad.has(i));
+				to.classList.toggle('select-error', bad.has(i));
+				row.querySelector('[data-remove]')!.addEventListener('click', () => {
+					ringDraft.splice(i, 1);
+					renderRingDialog();
+				});
+				return row;
+			}),
+			...(problems.length ? [] : implicitRules(ringDraft)).map((rule) => {
+				const row = ringImplicitTpl.content.firstElementChild!.cloneNode(true) as HTMLElement;
+				row.querySelector('[data-from]')!.textContent = listLabel(rule.from);
+				row.querySelector('[data-to]')!.textContent = listLabel(rule.to);
+				return row;
+			}),
+		);
+		ringEmpty.classList.toggle('hidden', ringDraft.length > 0);
+		ringAddRule.disabled = ringPool.length === 0;
+		ringProblems.replaceChildren(
+			...[...new Set(problems.map((p) => p.message))].map((m) => {
+				const li = document.createElement('li');
+				li.textContent = m;
+				return li;
+			}),
+		);
+		ringApply.disabled = problems.length > 0;
+	}
+
+	function addRingRule() {
+		if (!ringPool.length) return;
+		const used = new Set(ringDraft.map((r) => listKey(r.from)));
+		const from = ringPool.find((l) => !used.has(listKey(l))) ?? ringPool[0];
+		const to = ringPool.find((l) => listKey(l) !== listKey(from)) ?? from;
+		ringDraft.push({ from, to });
+		renderRingDialog();
+	}
+
+	function addOtherList() {
+		const location = ringOtherLocation.value.trim();
+		const list = ringOtherList.value.trim();
+		if (!location || !list || /[[\];]/.test(location + list)) return;
+		addToPool({ location, list });
+		ringOtherLocation.value = '';
+		ringOtherList.value = '';
+		renderRingDialog();
+	}
+
+	function applyRing() {
+		if (ruleProblems(ringDraft).length) return;
+		ringDialog.close();
+		if (rulesKey(effectiveRules(ringDraft)) === ringOriginal) return;
+		const edit = ringEdit(source.value, parsed, encodeRing(ringDraft));
+		if (edit) replaceSource(edit, true);
+	}
+
+	$('#ring-open').addEventListener('click', openRingDialog);
+	$('#add-ring').addEventListener('click', openRingDialog);
+	ringAddRule.addEventListener('click', addRingRule);
+	$('#ring-other-add').addEventListener('click', addOtherList);
+	$('#ring-cancel').addEventListener('click', () => ringDialog.close());
+	ringApply.addEventListener('click', applyRing);
+
 	function supportsAssociatedTooltip(el: FormspecElement | undefined): boolean {
 		if (!el) return false;
 		if (elementName(el)) return true;
@@ -2174,13 +2546,14 @@ const vecHeaders = [
 	function syncPropsFields() {
 		const el = selected === null || multi ? undefined : parsed.formspec.elements[selected];
 		if (el?.type !== 'container') lastCntSelected = null;
-		const showEmpty = !el || el.type === 'bgcolor';
+		const showEmpty = !el || el.type === 'bgcolor' || el.type === 'allow_close';
 		const runCount = multi ? listedIndices().filter((i) => i >= multi!.start && i <= multi!.end).length : 0;
 		propsEmpty.textContent = multi ? `${runCount} elements selected. Move, Group and Delete act on all of them.` : emptyText;
 		const showRaw = el?.type === 'raw';
 		const showButton = isButtonElement(el);
 		const showLabel = el?.type === 'label' || el?.type === 'vertlabel';
 		const showBox = el?.type === 'box';
+		const showList = el?.type === 'list';
 		const showField = el?.type === 'field' || el?.type === 'pwdfield' || el?.type === 'textarea';
 		const showTextlist = el?.type === 'textlist';
 		const showCheckbox = el?.type === 'checkbox';
@@ -2190,6 +2563,7 @@ const vecHeaders = [
 		const showTabheader = el?.type === 'tabheader';
 		const showDropdown = el?.type === 'dropdown';
 		const showSetFocus = el?.type === 'set_focus';
+		const showFieldFlag = el?.type === 'field_close_on_enter' || el?.type === 'field_enter_after_edit';
 		const showTooltip = el?.type === 'tooltip';
 		const showElTooltip = supportsAssociatedTooltip(el);
 		const showElTooltipNote = showLabel && !showElTooltip;
@@ -2201,6 +2575,8 @@ const vecHeaders = [
 		propsLabel.classList.toggle('flex', showLabel);
 		propsBox.classList.toggle('hidden', !showBox);
 		propsBox.classList.toggle('flex', showBox);
+		propsList.classList.toggle('hidden', !showList);
+		propsList.classList.toggle('flex', showList);
 		propsField.classList.toggle('hidden', !showField);
 		propsField.classList.toggle('flex', showField);
 		propsTextlist.classList.toggle('hidden', !showTextlist);
@@ -2219,6 +2595,8 @@ const vecHeaders = [
 		propsDropdown.classList.toggle('flex', showDropdown);
 		propsSetFocus.classList.toggle('hidden', !showSetFocus);
 		propsSetFocus.classList.toggle('flex', showSetFocus);
+		propsFieldFlag.classList.toggle('hidden', !showFieldFlag);
+		propsFieldFlag.classList.toggle('flex', showFieldFlag);
 		propsTooltip.classList.toggle('hidden', !showTooltip);
 		propsTooltip.classList.toggle('flex', showTooltip);
 		propsElTooltip.classList.toggle('hidden', !showElTooltip);
@@ -2254,6 +2632,14 @@ const vecHeaders = [
 			propField('boxW').value = formatNumber(el.w);
 			propField('boxH').value = formatNumber(el.h);
 			propField('boxColor').value = el.color;
+		} else if (el?.type === 'list') {
+			propField('lstLocation').value = el.location;
+			propField('lstList').value = el.list;
+			propField('lstX').value = formatNumber(el.x);
+			propField('lstY').value = formatNumber(el.y);
+			propField('lstW').value = String(el.w);
+			propField('lstH').value = String(el.h);
+			propField('lstStart').value = el.start === undefined ? '' : String(el.start);
 		} else if (el?.type === 'field' || el?.type === 'pwdfield' || el?.type === 'textarea') {
 			const isPwd = el.type === 'pwdfield';
 			const isArea = el.type === 'textarea';
@@ -2277,6 +2663,20 @@ const vecHeaders = [
 			const def = el.type === 'pwdfield' ? '' : el.default;
 			propField('fldDefault').value = def;
 			propField('fldAreaDefault').value = def;
+			const own = selected === null ? undefined : flags.byOwner.get(selected);
+			const flagText = (type: FieldFlagType) => {
+				const v = fieldFlagValue(parsed.formspec.elements, own?.[type]);
+				return v === undefined ? '' : String(v);
+			};
+			const closes = fieldFlagApplies('field_close_on_enter', el);
+			propsFldCloseOnEnter.classList.toggle('hidden', !closes);
+			propsFldCloseOnEnter.classList.toggle('flex', closes);
+			const closeSel = propField('fldCloseOnEnter') as HTMLSelectElement;
+			const afterSel = propField('fldEnterAfterEdit') as HTMLSelectElement;
+			closeSel.value = flagText('field_close_on_enter');
+			afterSel.value = flagText('field_enter_after_edit');
+			closeSel.disabled = afterSel.disabled = !el.name;
+			propsFldFlagsHint.classList.toggle('hidden', Boolean(el.name));
 		} else if (el?.type === 'textlist') {
 			propField('tlX').value = formatNumber(el.x);
 			propField('tlY').value = formatNumber(el.y);
@@ -2297,6 +2697,13 @@ const vecHeaders = [
 		} else if (el?.type === 'set_focus') {
 			propField('sfName').value = el.name;
 			(propField('sfForce') as HTMLInputElement).checked = Boolean(el.force && el.force !== 'false');
+		} else if (el?.type === 'field_close_on_enter' || el?.type === 'field_enter_after_edit') {
+			propField('ffName').value = el.name;
+			(propField('ffValue') as HTMLInputElement).checked = isYes(el.value);
+			propsFfLabel.textContent =
+				el.type === 'field_close_on_enter'
+					? 'Close the form on Enter'
+					: 'Send Enter after the Android text dialog';
 		} else if (el?.type === 'container') {
 			propField('cntX').value = formatNumber(el.x);
 			propField('cntY').value = formatNumber(el.y);
@@ -2478,6 +2885,32 @@ const vecHeaders = [
 			)
 				return undefined;
 			return { type: 'box', x, y, w, h, color };
+		}
+		if (el.type === 'list') {
+			const location = propField('lstLocation').value;
+			const list = propField('lstList').value;
+			const x = propNumber('lstX');
+			const y = propNumber('lstY');
+			const w = propNumber('lstW');
+			const h = propNumber('lstH');
+			const start = propNumber('lstStart');
+			if (
+				x === undefined ||
+				y === undefined ||
+				w === undefined ||
+				h === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				!Number.isInteger(w) ||
+				!Number.isInteger(h) ||
+				w < 1 ||
+				h < 1 ||
+				(start !== undefined && !(Number.isInteger(start) && start >= 0)) ||
+				/[[\];]/.test(location + list)
+			)
+				return undefined;
+			const next = { type: 'list' as const, location, list, x, y, w, h };
+			return start === undefined ? next : { ...next, start };
 		}
 		if (el.type === 'field' || el.type === 'pwdfield' || el.type === 'textarea') {
 			const kind = propField('fldType').value;
@@ -2727,6 +3160,12 @@ const vecHeaders = [
 			if (force) return { type: 'set_focus', name, force: 'true' };
 			return el.force === 'false' ? { type: 'set_focus', name, force: 'false' } : { type: 'set_focus', name };
 		}
+		if (el.type === 'field_close_on_enter' || el.type === 'field_enter_after_edit') {
+			const name = propField('ffName').value;
+			const on = (propField('ffValue') as HTMLInputElement).checked;
+			if (/[[\];]/.test(name)) return undefined;
+			return { type: el.type, name, value: on === isYes(el.value) ? el.value : String(on) };
+		}
 		if (el.type === 'tooltip') {
 			const text = propField('ttText').value;
 			const colors = tooltipColors(propField('ttBg').value, propField('ttColor').value);
@@ -2756,6 +3195,18 @@ const vecHeaders = [
 		return undefined;
 	}
 
+	/** Writes the field's flag selects: a flag that no longer applies to its type, or lost its name, is removed */
+	function fieldFlagPropEdits(idx: number, next: FormspecElement): SourceEdit[] {
+		const own = flags.byOwner.get(idx);
+		const name = elementName(next);
+		const selectName = { field_close_on_enter: 'fldCloseOnEnter', field_enter_after_edit: 'fldEnterAfterEdit' };
+		return FIELD_FLAG_TYPES.flatMap((type) => {
+			const v = propField(selectName[type]).value;
+			const value = name && fieldFlagApplies(type, next) && v ? v === 'true' : undefined;
+			return fieldFlagEdits(source.value, parsed, idx, own?.[type], type, name ?? '', value);
+		});
+	}
+
 	function commitElementProps() {
 		if (selected === null) return;
 		const idx = selected;
@@ -2774,6 +3225,9 @@ const vecHeaders = [
 					const endEdit = elementEdit(source.value, parsed, endIdx, serializeElement(nextEnd));
 					if (endEdit && source.value.slice(endEdit.start, endEdit.end) !== endEdit.text) edits.push(endEdit);
 				}
+			}
+			if (next.type === 'field' || next.type === 'pwdfield' || next.type === 'textarea') {
+				edits.push(...fieldFlagPropEdits(idx, next));
 			}
 			if (supportsAssociatedTooltip(next)) {
 				const ttIdx = assoc.byOwner.get(idx);
@@ -2856,15 +3310,20 @@ const vecHeaders = [
 			if (!range) return;
 			const x = cur.x + dx;
 			const y = cur.y + dy;
+			const el = parsed.formspec.elements[index];
+			const skip = positionArg(el);
 			if (side) {
-				const geom = geomRange(source.value, range);
+				const geom = geomRange(source.value, range, skip);
 				if (geom) {
-					const text = `${formatNumber(x)},${formatNumber(y)};${formatNumber(cur.w)},${formatNumber(cur.h)}`;
-					edits.push({ ...geom, text });
+					const size =
+						el?.type === 'list'
+							? `${unitsToSlots(cur.w)},${unitsToSlots(cur.h)}`
+							: `${formatNumber(cur.w)},${formatNumber(cur.h)}`;
+					edits.push({ ...geom, text: `${formatNumber(x)},${formatNumber(y)};${size}` });
 				}
 				return;
 			}
-			const pos = positionRange(source.value, range);
+			const pos = positionRange(source.value, range, skip);
 			if (pos) edits.push({ ...pos, text: `${formatNumber(x)},${formatNumber(y)}` });
 		};
 		pushGeomEdit(i);
@@ -3035,13 +3494,17 @@ const vecHeaders = [
 		if (!drag.moved && Math.hypot(dx, dy) < slack) return;
 		drag.moved = true;
 		const step = e.altKey ? 0.01 : 0.1;
-		const next: BoxGeom = drag.side
+		let next: BoxGeom = drag.side
 			? resizeBox(drag.start, drag.side, dx / layout.imgsize, dy / layout.imgsize, step)
 			: {
 					...drag.start,
 					x: snap(drag.start.x + dx / layout.imgsize, step),
 					y: snap(drag.start.y + dy / layout.imgsize, step),
 				};
+		if (drag.side && parsed.formspec.elements[drag.i]?.type === 'list') {
+			const g = resizeListGeom(drag.start, next, drag.side);
+			next = { ...g, w: slotsToUnits(g.w), h: slotsToUnits(g.h) };
+		}
 		if (
 			next.x === drag.cur.x &&
 			next.y === drag.cur.y &&
@@ -3416,17 +3879,18 @@ const vecHeaders = [
 
 	function sourceChanged() {
 		const before = parsedSource;
-		const oldStart = selectedRange()?.start;
+		const oldRange = selectedRange();
 		parsed = parseFormspec(source.value);
 		parsedSource = source.value;
 		assoc = associatedTooltips(parsed.formspec.elements);
+		flags = associatedFieldFlags(parsed.formspec.elements);
 		structure = containerStructure(parsed.formspec.elements);
 		dupNames = duplicateNames(parsed.formspec.elements);
 		// Follow the selected element through the edit, by where it starts in the source
-		const start = oldStart === undefined ? null : mapOffset(before, source.value, oldStart);
-		const i =
-			start === null ? -1 : parsed.ranges.findIndex((r) => elementRange(source.value, r).start === start);
-		selected = i === -1 ? null : i;
+		const starts = parsed.ranges.map((r) => elementRange(source.value, r).start);
+		const candidates = oldRange ? mapElementStart(before, source.value, oldRange) : [];
+		const found = candidates.find((c) => starts.includes(c));
+		selected = found === undefined ? null : starts.indexOf(found);
 		anchor = selected;
 		multi = null;
 		hovered = null;
@@ -3636,7 +4100,7 @@ const vecHeaders = [
 	}
 
 	const headerGroup = (t: EventTarget | null) =>
-		t instanceof HTMLElement ? (t.dataset.header as HeaderKey | 'bgcolor' | undefined) : undefined;
+		t instanceof HTMLElement ? (t.dataset.header as FormGroup | undefined) : undefined;
 	settings.addEventListener('input', (e) => {
 		if (!headerGroup(e.target)) {
 			update();

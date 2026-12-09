@@ -248,6 +248,36 @@ describe('labels', () => {
 	});
 });
 
+describe('list', () => {
+	const layout = (s: string, version = 3) =>
+		layoutFormspec(
+			parseFormspec(`formspec_version[${version}]size[8,6]${s}`).formspec,
+			screen(1280, 800),
+		);
+
+	it('places imgsize slots a quarter imgsize apart', () => {
+		// imgsize 53, spacing f32(53 * 0.25 + 53) = 66.25, form at 428,241
+		const el = must(layout('list[a;b;1,1;3,2]').elements[0]);
+		if (el.kind !== 'list') throw new Error('not a list');
+		expect(el.rect).toEqual({ x1: 481, y1: 294, x2: 666, y2: 413 });
+		expect(el.slots).toHaveLength(6);
+		expect(el.slots[1]).toEqual({ x1: 547, y1: 294, x2: 600, y2: 347 });
+		expect(el.slots[5]).toEqual({ x1: 613, y1: 360, x2: 666, y2: 413 });
+	});
+
+	it('is hit only on its slots, not the gaps between them', () => {
+		const l = layout('list[a;b;1,1;3,2]');
+		expect(elementAt(l, 550, 300)).toBe(0);
+		expect(elementAt(l, 605, 300)).toBeNull();
+		expect(editElementAt(l, 605, 300)).toBe(0);
+	});
+
+	it('draws before labels and after boxes before formspec_version 3', () => {
+		const l = layout('label[0,0;x]list[a;b;1,1;1,1]box[0,0;1,1;red]', 2);
+		expect(l.drawOrder).toEqual([2, 1, 0]);
+	});
+});
+
 describe('elementAt', () => {
 	const layout = (s: string, version = 3) =>
 		layoutFormspec(

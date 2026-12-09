@@ -181,6 +181,76 @@ describe('parseFormspec elements', () => {
 		]);
 	});
 
+	it('parses allow_close, field flags and listring, and round-trips them', () => {
+		const src =
+			'formspec_version[6]size[8,6]allow_close[false]field_close_on_enter[f1;false]field_enter_after_edit[f1;yes]listring[]listring[current_player;main]';
+		const { formspec, diagnostics } = parseFormspec(src);
+		expect(diagnostics).toEqual([]);
+		expect(formspec.elements).toEqual([
+			{ type: 'allow_close', value: 'false' },
+			{ type: 'field_close_on_enter', name: 'f1', value: 'false' },
+			{ type: 'field_enter_after_edit', name: 'f1', value: 'yes' },
+			{ type: 'listring' },
+			{ type: 'listring', location: 'current_player', list: 'main' },
+		]);
+		expect(serializeFormspec(formspec).replace(/\n/g, '')).toBe(src);
+	});
+
+	it('parses list[] with and without a start index, and round-trips it', () => {
+		const src =
+			'formspec_version[6]size[8,6]list[current_player;main;0.5,1;8,4]list[nodemeta:1,2,3;src;1,6;2,1;3]';
+		const { formspec, diagnostics } = parseFormspec(src);
+		expect(diagnostics).toEqual([]);
+		expect(formspec.elements).toEqual([
+			{
+				type: 'list',
+				location: 'current_player',
+				list: 'main',
+				x: 0.5,
+				y: 1,
+				w: 8,
+				h: 4,
+			},
+			{
+				type: 'list',
+				location: 'nodemeta:1,2,3',
+				list: 'src',
+				x: 1,
+				y: 6,
+				w: 2,
+				h: 1,
+				start: 3,
+			},
+		]);
+		expect(serializeFormspec(formspec).replace(/\n/g, '')).toBe(src);
+	});
+
+	it('reads list[] slot counts as integers and skips invalid ones', () => {
+		const { formspec, diagnostics } = parseFormspec(
+			'formspec_version[6]size[8,6]list[a;b;0,0;2.7,1;]list[a;b;0,0;0,1]list[a;b;0,0;1,1;-1]list[a;b;0,0]',
+		);
+		expect(formspec.elements[0]).toMatchObject({ type: 'list', w: 2, h: 1 });
+		expect(formspec.elements[0]).not.toHaveProperty('start');
+		expect(formspec.elements.slice(1).map((e) => e.type)).toEqual([
+			'raw',
+			'raw',
+			'raw',
+		]);
+		expect(diagnostics.map((d) => d.level)).toEqual([
+			'error',
+			'error',
+			'error',
+		]);
+	});
+
+	it('skips listring and field flags with the wrong argument count', () => {
+		const { formspec, diagnostics } = parseFormspec(
+			'formspec_version[6]size[8,6]listring[current_player]field_close_on_enter[f1]',
+		);
+		expect(formspec.elements.map((e) => e.type)).toEqual(['raw', 'raw']);
+		expect(diagnostics.map((d) => d.level)).toEqual(['error', 'error']);
+	});
+
 	it('parses field, pwdfield, and set_focus, and warns on unpositioned field', () => {
 		const { formspec, diagnostics } = parseFormspec(
 			'formspec_version[6]size[8,6]set_focus[f2;true]field[0.5,1;4,0.8;f1;Label\\;1;Default\\]]pwdfield[0.5,2.5;4,0.8;f2;Secret]',

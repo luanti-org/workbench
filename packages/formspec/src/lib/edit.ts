@@ -7,9 +7,11 @@ import {
 	type DropdownElement,
 	type Element,
 	type FieldElement,
+	type FieldFlagElement,
 	type HeaderKey,
 	isButtonElement,
 	type LabelElement,
+	type ListElement,
 	type ParseResult,
 	type PwdfieldElement,
 	type ScrollbarElement,
@@ -21,6 +23,7 @@ import {
 	type VertlabelElement,
 } from './parse';
 import { formatNumber, serializeElement } from './serialize';
+import { isYes } from './tokenize';
 
 export interface ElementDefault {
 	key:
@@ -41,7 +44,8 @@ export interface ElementDefault {
 		| 'tabheader'
 		| 'dropdown'
 		| 'set_focus'
-		| 'tooltip';
+		| 'tooltip'
+		| 'list';
 	label: string;
 	element:
 		| ButtonElement
@@ -58,7 +62,8 @@ export interface ElementDefault {
 		| TabheaderElement
 		| DropdownElement
 		| SetFocusElement
-		| AreaTooltip;
+		| AreaTooltip
+		| ListElement;
 }
 
 export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
@@ -291,6 +296,19 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 			text: 'Tooltip',
 		},
 	},
+	{
+		key: 'list',
+		label: 'list[]',
+		element: {
+			type: 'list',
+			location: 'current_player',
+			list: 'main',
+			x: 1,
+			y: 1,
+			w: 8,
+			h: 4,
+		},
+	},
 ];
 
 export interface Range {
@@ -309,18 +327,40 @@ export function elementRange(source: string, range: Range): Range {
 	return { start, end: range.end };
 }
 
-/** The range of an element's first argument, its X,Y */
-export function positionRange(source: string, range: Range): Range | null {
+/** How many arguments come before an element's X,Y: list[] starts with its location and list name */
+export const positionArg = (el: Element | undefined) =>
+	el?.type === 'list' ? 2 : 0;
+
+/** The range of an element's X,Y: its first argument, or the one after `skip` others */
+export function positionRange(
+	source: string,
+	range: Range,
+	skip = 0,
+): Range | null {
 	const open = source.indexOf('[', range.start);
 	if (open === -1 || open >= range.end) return null;
-	let end = open + 1;
-	while (end < range.end && source[end] !== ';' && source[end] !== ']') end++;
-	return { start: open + 1, end };
+	let start = open + 1;
+	let end = start;
+	for (let k = 0; ; k++) {
+		while (end < range.end && source[end] !== ';' && source[end] !== ']') {
+			if (source[end] === '\\') end++;
+			end++;
+		}
+		if (k === skip) break;
+		if (end >= range.end || source[end] !== ';') return null;
+		start = end + 1;
+		end = start;
+	}
+	return { start, end };
 }
 
-/** The range of an element's first two arguments, its X,Y;W,H */
-export function geomRange(source: string, range: Range): Range | null {
-	const pos = positionRange(source, range);
+/** The range of an element's X,Y;W,H */
+export function geomRange(
+	source: string,
+	range: Range,
+	skip = 0,
+): Range | null {
+	const pos = positionRange(source, range, skip);
 	if (!pos || pos.end >= range.end || source[pos.end] !== ';') return null;
 	let end = pos.end + 1;
 	while (end < range.end && source[end] !== ';' && source[end] !== ']') end++;
@@ -358,6 +398,29 @@ export function resizeBox(
 		y = Math.min(snap(bottom - step, step), snap(box.y + dy, step));
 		h = Math.max(step, bottom - y);
 	}
+	return { x, y, w, h };
+}
+
+/** Distance between list[] slots in formspec units: one slot plus a quarter of one */
+export const SLOT_SPACING = 1.25;
+
+/** Width or height in formspec units of `n` list[] slots */
+export const slotsToUnits = (n: number) => n * SLOT_SPACING - 0.25;
+
+/** The slot count whose width or height is nearest to `units`, at least 1 */
+export const unitsToSlots = (units: number) =>
+	Math.max(1, Math.round((units + 0.25) / SLOT_SPACING));
+
+/** A list[] resized to `cur` (a box in formspec units): whole slots, with the opposite edge held for n and w */
+export function resizeListGeom(
+	start: BoxGeom,
+	cur: BoxGeom,
+	side: ResizeSide,
+): BoxGeom {
+	const w = unitsToSlots(cur.w);
+	const h = unitsToSlots(cur.h);
+	const x = side === 'w' ? start.x + start.w - slotsToUnits(w) : start.x;
+	const y = side === 'n' ? start.y + start.h - slotsToUnits(h) : start.y;
 	return { x, y, w, h };
 }
 
@@ -485,6 +548,27 @@ export function bgcolorEdit(
 		text,
 		result.headerEnd,
 	);
+}
+
+/** Sets allow_close[] to `text`, or removes it when null; earlier ones are removed, as only the last counts */
+export function allowCloseEdit(
+	source: string,
+	result: ParseResult,
+	text: string | null,
+): SourceEdit | null {
+	const found = result.formspec.elements.flatMap((el, i) =>
+		el.type === 'allow_close' ? [i] : [],
+	);
+	const last = found.pop();
+	const main = replacement(
+		source,
+		last === undefined ? undefined : result.ranges[last],
+		text,
+		result.headerEnd,
+	);
+	const edits = found.map((i) => removal(source, result.ranges[i]));
+	if (main) edits.unshift(main);
+	return mergeEdits(source, edits);
 }
 
 /** Replaces the element at `index` in result.formspec.elements with `text`, or removes it when null */
@@ -783,7 +867,7 @@ export function ungroupEdit(
 		if (structure.parent[i] !== index) continue;
 		const moved = shiftedElement(els[i], c.x, c.y);
 		const range = result.ranges[i];
-		const pos = range && positionRange(source, range);
+		const pos = range && positionRange(source, range, positionArg(els[i]));
 		if (moved && pos && 'x' in moved) {
 			edits.push({
 				...pos,
@@ -805,6 +889,29 @@ export function appendElementEdit(
 	return insertion(source, at, text);
 }
 
+/** Replaces every listring[] with one explicit listring[location;list] per entry, after the last other element */
+export function ringEdit(
+	source: string,
+	result: ParseResult,
+	entries: readonly { location: string; list: string }[],
+): SourceEdit | null {
+	const els = result.formspec.elements;
+	const removals: SourceEdit[] = [];
+	let at = result.headerEnd;
+	els.forEach((el, i) => {
+		if (el.type === 'listring')
+			removals.push(removal(source, result.ranges[i]));
+		else at = result.ranges[i].end;
+	});
+	const sep = source.includes('\n') ? '\n' : '';
+	const text = entries
+		.map((e) => serializeElement({ type: 'listring', ...e }))
+		.join(sep);
+	// The insertion goes first: a removal may start where it does
+	const edits = text ? [insertion(source, at, text), ...removals] : removals;
+	return mergeEdits(source, edits);
+}
+
 export function applyEdit(source: string, edit: SourceEdit): string {
 	return source.slice(0, edit.start) + edit.text + source.slice(edit.end);
 }
@@ -816,7 +923,10 @@ export function mergeEdits(
 ): SourceEdit | null {
 	if (edits.length === 0) return null;
 	if (edits.length === 1) return edits[0];
-	const sorted = [...edits].sort((a, b) => a.start - b.start);
+	// An insertion goes before a removal that starts where it does
+	const sorted = [...edits].sort(
+		(a, b) => a.start - b.start || a.end - a.start - (b.end - b.start),
+	);
 	const start = sorted[0].start;
 	const end = sorted[sorted.length - 1].end;
 	let text = '';
@@ -1039,6 +1149,112 @@ export function associatedTooltips(
 	return { byOwner, hidden };
 }
 
+export type FieldFlagType = FieldFlagElement['type'];
+
+export const FIELD_FLAG_TYPES: readonly FieldFlagType[] = [
+	'field_close_on_enter',
+	'field_enter_after_edit',
+];
+
+/** Whether a field flag can act on `el`: a multi-line textarea never sends Enter, so only the Android flag reaches it */
+export function fieldFlagApplies(type: FieldFlagType, el: Element | undefined) {
+	if (el?.type === 'field' || el?.type === 'pwdfield') return true;
+	return type === 'field_enter_after_edit' && el?.type === 'textarea';
+}
+
+export interface FieldFlagAssociations {
+	/** Element index -> the indices of its flags of each type, in source order (the last one wins) */
+	byOwner: Map<number, Partial<Record<FieldFlagType, number[]>>>;
+	/** Flag indices that belong to an element (hidden from the Elements list) */
+	hidden: Set<number>;
+}
+
+/** Links field_close_on_enter[] and field_enter_after_edit[] to the named fields they act on */
+export function associatedFieldFlags(
+	elements: readonly Element[],
+): FieldFlagAssociations {
+	const byName = new Map<string, Partial<Record<FieldFlagType, number[]>>>();
+	elements.forEach((el, i) => {
+		if (
+			el.type !== 'field_close_on_enter' &&
+			el.type !== 'field_enter_after_edit'
+		)
+			return;
+		const flags = byName.get(el.name) ?? {};
+		const list = flags[el.type] ?? [];
+		list.push(i);
+		flags[el.type] = list;
+		byName.set(el.name, flags);
+	});
+	const byOwner = new Map<number, Partial<Record<FieldFlagType, number[]>>>();
+	const hidden = new Set<number>();
+	elements.forEach((el, i) => {
+		const name = elementName(el);
+		const flags = name === undefined ? undefined : byName.get(name);
+		if (!flags) return;
+		const own: Partial<Record<FieldFlagType, number[]>> = {};
+		for (const type of FIELD_FLAG_TYPES) {
+			if (!flags[type] || !fieldFlagApplies(type, el)) continue;
+			own[type] = flags[type];
+			for (const j of flags[type]) hidden.add(j);
+		}
+		if (Object.keys(own).length) byOwner.set(i, own);
+	});
+	return { byOwner, hidden };
+}
+
+/** A field flag's effective value: the last one's, or undefined when there is none */
+export function fieldFlagValue(
+	elements: readonly Element[],
+	indices: readonly number[] | undefined,
+): boolean | undefined {
+	const el = indices?.length
+		? elements[indices[indices.length - 1]]
+		: undefined;
+	return el?.type === 'field_close_on_enter' ||
+		el?.type === 'field_enter_after_edit'
+		? isYes(el.value)
+		: undefined;
+}
+
+/**
+ * Edits that set one flag of the element at `owner` (named `name`) to `value`, or remove it when
+ * undefined. The last existing flag is rewritten and earlier ones removed; a new flag goes right
+ * after the element.
+ */
+export function fieldFlagEdits(
+	source: string,
+	result: ParseResult,
+	owner: number,
+	indices: readonly number[] | undefined,
+	type: FieldFlagType,
+	name: string,
+	value: boolean | undefined,
+): SourceEdit[] {
+	const els = result.formspec.elements;
+	const found = [...(indices ?? [])];
+	const last = found.pop();
+	const edits = found.map((i) => removal(source, result.ranges[i]));
+	if (value === undefined) {
+		if (last !== undefined) edits.push(removal(source, result.ranges[last]));
+		return edits;
+	}
+	const cur = last === undefined ? undefined : els[last];
+	const keep =
+		(cur?.type === 'field_close_on_enter' ||
+			cur?.type === 'field_enter_after_edit') &&
+		cur.name === name &&
+		isYes(cur.value) === value;
+	if (keep) return edits;
+	const text = serializeElement({ type, name, value: String(value) });
+	if (last !== undefined) {
+		edits.push({ ...elementRange(source, result.ranges[last]), text });
+		return edits;
+	}
+	edits.push(insertion(source, result.ranges[owner].end, text));
+	return edits;
+}
+
 /** The one span that differs between two texts: [start, oldEnd) in `before` became [start, newEnd) in `after` */
 export function diffSpan(
 	before: string,
@@ -1066,4 +1282,19 @@ export function mapOffset(
 	if (offset < start) return offset;
 	if (offset >= oldEnd) return offset + newEnd - oldEnd;
 	return null;
+}
+
+/** Where an element in `before` may start in `after`, likeliest first: an edit that begins at its start and stays inside it (a new type name) keeps it there */
+export function mapElementStart(
+	before: string,
+	after: string,
+	range: Range,
+): number[] {
+	const out: number[] = [];
+	const mapped = mapOffset(before, after, range.start);
+	if (mapped !== null) out.push(mapped);
+	const { start, oldEnd } = diffSpan(before, after);
+	if (start === range.start && oldEnd <= range.end && mapped !== start)
+		out.push(start);
+	return out;
 }
