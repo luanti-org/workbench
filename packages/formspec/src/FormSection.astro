@@ -1,0 +1,26 @@
+---
+import ChevronDown from '@lucide/astro/icons/chevron-down';
+
+interface Props {
+	section: string;
+	legend: string;
+}
+
+const { section, legend } = Astro.props;
+---
+
+<details class="form-section group bg-base-200 rounded-box" data-section={section}>
+	<summary class="fieldset-legend cursor-pointer list-none px-3.5 py-3 text-xs select-none">
+		{legend}
+		<ChevronDown size={16} aria-hidden="true" class="opacity-60 transition-transform group-not-open:-rotate-90" />
+	</summary>
+	<fieldset class="fieldset px-3.5 pt-0 pb-3.5">
+		<slot />
+	</fieldset>
+</details>
+
+<style>
+	.form-section > summary::-webkit-details-marker {
+		display: none;
+	}
+</style>

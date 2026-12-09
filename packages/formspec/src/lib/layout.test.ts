@@ -9,7 +9,9 @@ import {
 	elementAt,
 	type Layout,
 	layoutFormspec,
+	listcolorsState,
 	type Screen,
+	slotAt,
 	tabheaderPartAt,
 	tooltipAt,
 	tooltipRect,
@@ -272,6 +274,41 @@ describe('list', () => {
 		expect(editElementAt(l, 605, 300)).toBe(0);
 	});
 
+	it('finds the hovered slot as getItemIndexAtPos does, missing columns rounded down', () => {
+		// Slots start at 481, 547 and 613; 547 - 481 = 66 < 66.25 picks the slot before
+		const el = must(layout('list[a;b;1,1;3,2]').elements[0]);
+		if (el.kind !== 'list') throw new Error('not a list');
+		expect(slotAt(el, 481, 294)).toBe(0);
+		expect(slotAt(el, 534, 347)).toBe(0);
+		expect(slotAt(el, 547, 300)).toBeNull();
+		expect(slotAt(el, 548, 300)).toBe(1);
+		expect(slotAt(el, 613, 300)).toBeNull();
+		expect(slotAt(el, 620, 400)).toBe(5);
+		expect(slotAt(el, 540, 300)).toBeNull();
+		expect(elementAt(layout('list[a;b;1,1;3,2]'), 547, 300)).toBeNull();
+	});
+
+	it('uses the default slot colours without listcolors[]', () => {
+		const el = must(layout('list[a;b;1,1;1,1]').elements[0]);
+		if (el.kind !== 'list') throw new Error('not a list');
+		expect(el.slotColor).toEqual({ r: 128, g: 128, b: 128, a: 255 });
+		expect(el.hoverColor).toEqual({ r: 192, g: 192, b: 192, a: 255 });
+		expect(el.borderColor).toBeNull();
+	});
+
+	it('gives every list the final listcolors[] state, earlier lists included', () => {
+		const l = layout(
+			'list[a;b;1,1;1,1]listcolors[#010203;#040506;#070809]list[a;c;1,3;1,1]listcolors[#0a0b0c;bad]',
+		);
+		for (const i of [0, 2]) {
+			const el = must(l.elements[i]);
+			if (el.kind !== 'list') throw new Error('not a list');
+			expect(el.slotColor).toEqual({ r: 10, g: 11, b: 12, a: 255 });
+			expect(el.hoverColor).toEqual({ r: 4, g: 5, b: 6, a: 255 });
+			expect(el.borderColor).toEqual({ r: 7, g: 8, b: 9, a: 255 });
+		}
+	});
+
 	it('draws before labels and after boxes before formspec_version 3', () => {
 		const l = layout('label[0,0;x]list[a;b;1,1;1,1]box[0,0;1,1;red]', 2);
 		expect(l.drawOrder).toEqual([2, 1, 0]);
@@ -460,6 +497,26 @@ describe('tooltips', () => {
 		});
 		// Outside both: null
 		expect(tooltipAt(l, l.form.x1 + 5, l.form.y1 + 5)).toBeNull();
+	});
+
+	it('gives tooltips the listcolors[] defaults in effect where they are parsed', () => {
+		const lc = 'listcolors[#111;#222;;#304050;#ffd27f]';
+		const l = layout(
+			`button[1,1;2,1;b1;One]tooltip[b1;Before]${lc}button[4,1;2,1;b2;Two]tooltip[b2;After]tooltip[7,1;1,1;Area]`,
+		);
+		const at = (x: number) =>
+			tooltipAt(l, l.form.x1 + l.imgsize * x, l.form.y1 + l.imgsize * 1.5);
+		expect(at(1.5)?.bgcolor).toEqual({ r: 110, g: 130, b: 60, a: 255 });
+		const custom = {
+			bgcolor: { r: 0x30, g: 0x40, b: 0x50, a: 255 },
+			fontcolor: { r: 0xff, g: 0xd2, b: 0x7f, a: 255 },
+		};
+		expect(at(4.5)).toEqual({ text: 'After', ...custom });
+		expect(at(7.5)).toEqual({ text: 'Area', ...custom });
+		const state = listcolorsState(
+			parseFormspec(`formspec_version[6]size[12,8]${lc}`).formspec.elements,
+		);
+		expect(state.colors.border).toBeNull();
 	});
 
 	it('positions tooltip offset by btnHeight and clamps against screen edges', () => {

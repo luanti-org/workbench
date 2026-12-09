@@ -99,6 +99,21 @@ export interface BoxLayout {
 
 /** GUIInventoryList::Options::slotbg_n */
 export const SLOT_BG: Color = { r: 128, g: 128, b: 128, a: 255 };
+/** GUIInventoryList::Options::slotbg_h */
+export const SLOT_BG_HOVER: Color = { r: 192, g: 192, b: 192, a: 255 };
+
+/** Slot colours from listcolors[]; the last state applies to every list, earlier ones included */
+export interface ListColors {
+	slot: Color;
+	hover: Color;
+	/** null while no listcolors[] has given a valid border colour */
+	border: Color | null;
+}
+
+export interface TooltipColors {
+	bgcolor: Color;
+	fontcolor: Color;
+}
 
 /** Slots of an inventory list; the preview has no inventory, so every slot is drawn empty */
 export interface ListLayout {
@@ -107,7 +122,11 @@ export interface ListLayout {
 	rect: Rect;
 	clip: Rect;
 	slots: Rect[];
+	/** m_slot_spacing in px, for slotAt */
+	spacing: number;
 	slotColor: Color;
+	hoverColor: Color;
+	borderColor: Color | null;
 }
 
 export interface FieldLayout {
@@ -363,13 +382,14 @@ function layoutButton(
 	return { kind: 'button', element: el, rect, clip: intersect(rect, clip) };
 }
 
-function resolveTooltipColors(el: { bgcolor?: string; fontcolor?: string }): {
-	bgcolor: Color;
-	fontcolor: Color;
-} {
+/** A tooltip's own colours, or the defaults listcolors[] had set when it was parsed */
+function resolveTooltipColors(
+	el: { bgcolor?: string; fontcolor?: string },
+	defaults: TooltipColors,
+): TooltipColors {
 	return {
-		bgcolor: (el.bgcolor && parseColor(el.bgcolor)) || TOOLTIP_BGCOLOR,
-		fontcolor: (el.fontcolor && parseColor(el.fontcolor)) || TOOLTIP_TEXT,
+		bgcolor: (el.bgcolor && parseColor(el.bgcolor)) || defaults.bgcolor,
+		fontcolor: (el.fontcolor && parseColor(el.fontcolor)) || defaults.fontcolor,
 	};
 }
 
@@ -378,6 +398,7 @@ function layoutAreaTooltip(
 	imgsize: number,
 	form: Rect,
 	clip: Rect,
+	defaults: TooltipColors,
 ): AreaTooltipLayout {
 	const x = Math.trunc(f(f(el.x) * imgsize));
 	const y = Math.trunc(f(f(el.y) * imgsize));
@@ -394,7 +415,7 @@ function layoutAreaTooltip(
 		element: el,
 		rect,
 		clip: intersect(rect, clip),
-		...resolveTooltipColors(el),
+		...resolveTooltipColors(el, defaults),
 	};
 }
 
@@ -521,6 +542,7 @@ function layoutList(
 	imgsize: number,
 	form: Rect,
 	clip: Rect,
+	colors: ListColors,
 ): ListLayout {
 	const spacing = f(f(imgsize * 0.25) + imgsize);
 	const x = form.x1 + Math.trunc(f(f(el.x) * imgsize));
@@ -543,7 +565,10 @@ function layoutList(
 		rect,
 		clip: intersect(rect, clip),
 		slots,
-		slotColor: SLOT_BG,
+		spacing,
+		slotColor: colors.slot,
+		hoverColor: colors.hover,
+		borderColor: colors.border,
 	};
 }
 
@@ -1009,6 +1034,43 @@ function legacyPriority(el: Element): number {
 	return 0;
 }
 
+/**
+ * parseListColors: the slot colours every list ends up with, and the tooltip defaults in effect
+ * at each element (parallel to elements). A colour that does not parse keeps the previous one.
+ */
+export function listcolorsState(elements: readonly Element[]): {
+	colors: ListColors;
+	tooltipDefaults: TooltipColors[];
+} {
+	const colors: ListColors = {
+		slot: SLOT_BG,
+		hover: SLOT_BG_HOVER,
+		border: null,
+	};
+	let defaults: TooltipColors = {
+		bgcolor: TOOLTIP_BGCOLOR,
+		fontcolor: TOOLTIP_TEXT,
+	};
+	const tooltipDefaults = elements.map((el) => {
+		if (el.type === 'listcolors') {
+			colors.slot = parseColor(el.slotBg) ?? colors.slot;
+			colors.hover = parseColor(el.slotBgHover) ?? colors.hover;
+			if (el.slotBorder !== undefined)
+				colors.border = parseColor(el.slotBorder) ?? colors.border;
+			defaults = {
+				bgcolor:
+					(el.tooltipBg !== undefined && parseColor(el.tooltipBg)) ||
+					defaults.bgcolor,
+				fontcolor:
+					(el.tooltipText !== undefined && parseColor(el.tooltipText)) ||
+					defaults.fontcolor,
+			};
+		}
+		return defaults;
+	});
+	return { colors, tooltipDefaults };
+}
+
 function bgcolorState(
 	elements: Element[],
 	version: number,
@@ -1450,6 +1512,7 @@ export function layoutFormspec(
 	}
 
 	const structure = containerStructure(fs.elements);
+	const listcolors = listcolorsState(fs.elements);
 
 	const runPass = (
 		scrollOffsets: ReadonlyMap<number, { dx: number; dy: number }>,
@@ -1484,7 +1547,8 @@ export function layoutFormspec(
 					form,
 					header.version < 3 ? withScroll(screenRect) : clipNow(),
 				);
-			if (el.type === 'list') return layoutList(el, imgsize, form, clipNow());
+			if (el.type === 'list')
+				return layoutList(el, imgsize, form, clipNow(), listcolors.colors);
 			if (el.type === 'field' || el.type === 'pwdfield')
 				return layoutField(el, imgsize, font, form, clipNow());
 			if (el.type === 'textarea')
@@ -1595,11 +1659,12 @@ export function layoutFormspec(
 				);
 			}
 			if (el.type === 'tooltip') {
+				const defaults = listcolors.tooltipDefaults[i];
 				if (el.mode === 'area')
-					return layoutAreaTooltip(el, imgsize, form, clipNow());
+					return layoutAreaTooltip(el, imgsize, form, clipNow(), defaults);
 				nameTooltips[el.name] = {
 					text: el.text,
-					...resolveTooltipColors(el),
+					...resolveTooltipColors(el, defaults),
 				};
 			}
 			return null;
@@ -1851,13 +1916,25 @@ export function elementAt(layout: Layout, x: number, y: number): number | null {
 		)
 			return i;
 		// GUIInventoryList::isPointInside: only the slots, not the gaps
-		if (
-			el?.kind === 'list' &&
-			el.slots.some((r) => pointInside(intersect(r, el.clip), x, y))
-		)
-			return i;
+		if (el?.kind === 'list' && slotAt(el, x, y) !== null) return i;
 	}
 	return null;
+}
+
+/**
+ * GUIInventoryList::getItemIndexAtPos: the slot under (x, y), or null. Only the one slot the
+ * division picks is checked, so a slot's first column can miss where its start was rounded down.
+ */
+export function slotAt(list: ListLayout, x: number, y: number): number | null {
+	if (isEmpty(list.clip) || !pointInside(list.clip, x, y)) return null;
+	const { w } = list.element;
+	const i =
+		Math.trunc(f((x - list.rect.x1) / list.spacing)) +
+		Math.trunc(f((y - list.rect.y1) / list.spacing)) * w;
+	const slot = list.slots[i];
+	if (!slot) return null;
+	const c = intersect(slot, list.clip);
+	return !isEmpty(c) && pointInside(c, x, y) ? i : null;
 }
 
 export type TabheaderHit =

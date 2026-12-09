@@ -81,6 +81,16 @@ describe('validateFormspec', () => {
 		]);
 	});
 
+	it('warns when tooltip colours of listcolors[] come after plain tooltips', () => {
+		const parsed = parseFormspec(
+			'formspec_version[6]size[8,6]tooltip[1,1;1,1;a]tooltip[2,1;1,1;b;#000;#fff]tooltip[3,1;1,1;c]' +
+				'listcolors[#111;#222]listcolors[#111;#222;;#333;#444]tooltip[4,1;1,1;d]',
+		);
+		expect(validateFormspec(parsed).map((d) => d.message)).toEqual([
+			'listcolors: 2 tooltip[] above it keep the default tooltip colours; move it before them',
+		]);
+	});
+
 	it('warns when a nameless textarea has neither label nor default text', () => {
 		const parsed = parseFormspec(
 			'formspec_version[6]size[8,6]textarea[0,0;3,1;;;]textarea[0,1;3,1;;Label;]textarea[0,2;3,1;;;Default]',

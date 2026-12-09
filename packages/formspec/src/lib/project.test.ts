@@ -105,6 +105,7 @@ describe('formspec project and session', () => {
 			window: DEFAULT_WINDOW_SETTINGS,
 			editMode: true,
 			actualSize: false,
+			openSections: [],
 		});
 
 		expect(
@@ -114,6 +115,7 @@ describe('formspec project and session', () => {
 					projectName: '  Shop  ',
 					savedFingerprint: 'abc',
 					editMode: 'yes',
+					openSections: 'header',
 				},
 				1,
 			),
@@ -121,7 +123,15 @@ describe('formspec project and session', () => {
 			projectName: 'Shop',
 			savedFingerprint: 'abc',
 			editMode: true,
+			openSections: [],
 		});
+
+		expect(
+			parseSession(
+				{ source: 'size[4,4]', openSections: ['header', 'listcolors'] },
+				1,
+			)?.openSections,
+		).toEqual(['header', 'listcolors']);
 
 		expect(parseSession({ source: 'size[4,4]' }, 2)).toBeNull();
 		expect(parseSession({ source: 42 }, 1)).toBeNull();

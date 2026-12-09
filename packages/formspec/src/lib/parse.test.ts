@@ -243,6 +243,52 @@ describe('parseFormspec elements', () => {
 		]);
 	});
 
+	it('parses listcolors[] with 2, 3 and 5 arguments, and round-trips it', () => {
+		const src =
+			'formspec_version[6]size[8,6]listcolors[#111;#222]listcolors[#111;#222;#333]listcolors[#111;#222;#0000;#444;#555]';
+		const { formspec, diagnostics } = parseFormspec(src);
+		expect(diagnostics).toEqual([]);
+		expect(formspec.elements).toEqual([
+			{ type: 'listcolors', slotBg: '#111', slotBgHover: '#222' },
+			{
+				type: 'listcolors',
+				slotBg: '#111',
+				slotBgHover: '#222',
+				slotBorder: '#333',
+			},
+			{
+				type: 'listcolors',
+				slotBg: '#111',
+				slotBgHover: '#222',
+				slotBorder: '#0000',
+				tooltipBg: '#444',
+				tooltipText: '#555',
+			},
+		]);
+		expect(serializeFormspec(formspec).replace(/\n/g, '')).toBe(src);
+	});
+
+	it('skips listcolors[] with 4 arguments and warns on invalid colours', () => {
+		const { formspec, diagnostics } = parseFormspec(
+			'formspec_version[6]size[8,6]listcolors[#111;#222;#333;#444]listcolors[nope;#222;]',
+		);
+		expect(formspec.elements.map((e) => e.type)).toEqual(['raw', 'listcolors']);
+		expect(diagnostics.map((d) => [d.level, d.message])).toEqual([
+			[
+				'error',
+				"listcolors: expected 2, 3 or 5 arguments separated by ';', got 4; skipped",
+			],
+			[
+				'warning',
+				'listcolors: invalid slot colour "nope"; the previous one is kept',
+			],
+			[
+				'warning',
+				'listcolors: invalid slot border colour ""; the previous one is kept',
+			],
+		]);
+	});
+
 	it('skips listring and field flags with the wrong argument count', () => {
 		const { formspec, diagnostics } = parseFormspec(
 			'formspec_version[6]size[8,6]listring[current_player]field_close_on_enter[f1]',

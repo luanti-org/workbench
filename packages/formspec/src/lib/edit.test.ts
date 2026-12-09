@@ -18,6 +18,7 @@ import {
 	geomRange,
 	groupEdit,
 	headerEdit,
+	listcolorsEdit,
 	mapElementStart,
 	mapOffset,
 	mergeEdits,
@@ -336,6 +337,25 @@ describe('header edits', () => {
 			position: { x: 0.25, y: 1 },
 			anchor: { x: 0, y: 0 },
 		});
+	});
+});
+
+describe('listcolors edits', () => {
+	const edit = (src: string, text: string | null) => {
+		const e = listcolorsEdit(src, parseFormspec(src), text);
+		return e ? applyEdit(src, e) : src;
+	};
+
+	it('adds one after the header, changes the last one, removes it', () => {
+		const src = 'formspec_version[6]\nsize[8,6]\ntooltip[1,1;1,1;x]';
+		const added = edit(src, 'listcolors[#111;#222]');
+		expect(added).toBe(
+			'formspec_version[6]\nsize[8,6]\nlistcolors[#111;#222]\ntooltip[1,1;1,1;x]',
+		);
+		expect(edit(added, 'listcolors[#333;#444;#555]')).toBe(
+			'formspec_version[6]\nsize[8,6]\nlistcolors[#333;#444;#555]\ntooltip[1,1;1,1;x]',
+		);
+		expect(edit(added, null)).toBe(src);
 	});
 });
 

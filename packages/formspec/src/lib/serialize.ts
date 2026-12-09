@@ -68,6 +68,18 @@ export function serializeElement(el: Element): string {
 			return el.location === undefined && el.list === undefined
 				? 'listring[]'
 				: `listring[${el.location ?? ''};${el.list ?? ''}]`;
+		case 'listcolors': {
+			const args = [el.slotBg, el.slotBgHover];
+			// 4 arguments are rejected, so tooltip colours need the border slot too
+			if (el.tooltipBg !== undefined || el.tooltipText !== undefined)
+				args.push(
+					el.slotBorder ?? '',
+					el.tooltipBg ?? '',
+					el.tooltipText ?? '',
+				);
+			else if (el.slotBorder !== undefined) args.push(el.slotBorder);
+			return `listcolors[${args.join(';')}]`;
+		}
 		case 'checkbox': {
 			const sel = el.selected === undefined ? '' : `;${el.selected}`;
 			return `checkbox[${formatNumber(el.x)},${formatNumber(el.y)};${el.name};${formspecEscape(el.label)}${sel}]`;

@@ -16,6 +16,7 @@ import Ungroup from '@lucide/astro/icons/ungroup';
 import X from '@lucide/astro/icons/x';
 import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
 import ToolLayout from '@workbench/ui/ToolLayout.astro';
+import FormSection from './FormSection.astro';
 import { ELEMENT_DEFAULTS } from './lib/edit';
 import {
 	BACKDROP_OPTIONS,
@@ -114,7 +115,8 @@ const vecHeaders = [
 		<div>
 			<h3 class="mb-1 text-sm font-semibold">Form and Window</h3>
 			<p class="text-base-content/75">
-				The Form tab edits the form's header elements, <code>bgcolor[]</code> and <code>allow_close[]</code> in the source: a change is written
+				The Form tab edits the form's header elements, <code>bgcolor[]</code>, <code>listcolors[]</code> and
+				<code>allow_close[]</code> in the source: a change is written
 				when you leave the field or press Enter, and clearing a group removes its element. The fullscreen colour and
 				opacity there are client settings, used when <code>bgcolor[]</code> turns the fullscreen background on
 				without a colour of its own.
@@ -139,6 +141,7 @@ const vecHeaders = [
 				<code>pwdfield</code>, <code>textarea</code>, <code>textlist</code>, <code>checkbox</code>,
 				<code>scrollbar</code>, <code>scrollbaroptions</code>, <code>tabheader</code>, <code>dropdown</code>, <code>set_focus</code>, <code>tooltip</code>,
 				<code>allow_close</code>, <code>field_close_on_enter</code>, <code>field_enter_after_edit</code>, <code>listring</code>,
+				<code>listcolors</code>,
 				<code>container</code> and <code>scroll_container</code>. Other elements
 				are listed under the source as not shown yet. Before formspec_version 3 the engine draws boxes behind buttons
 				and labels after everything else.
@@ -150,6 +153,7 @@ const vecHeaders = [
 				With Edit turned off, elements react to the mouse as in game: buttons light up while hovered and darken while
 				pressed, clicking a field moves focus to it, and clicking a checkbox toggles it. Textareas, textlists,
 				scrollbars and scroll containers scroll with the mouse wheel and their scrollbar (arrows, thumb and track).
+				List slots take their hover colour under the pointer.
 				Labels and vertlabels let the pointer pass through, as in the engine.
 			</p>
 		</div>
@@ -186,8 +190,7 @@ const vecHeaders = [
 		<form id="settings" class="contents" autocomplete="off">
 			<!-- Form ----------------------------------------------------------------------->
 			<section id="form-panel" data-sheet-section="form" class="flex flex-col gap-3">
-				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
-					<legend class="fieldset-legend">Header</legend>
+				<FormSection section="header" legend="Header">
 					<label class="flex flex-col gap-1">
 						<span class="label text-xs">formspec_version[]</span>
 						<input
@@ -214,10 +217,9 @@ const vecHeaders = [
 						<input name="fsSizeFixed" data-header="size" type="checkbox" class="checkbox checkbox-xs" />
 						Fixed size (laid out on 800 × 600)
 					</label>
-				</fieldset>
+				</FormSection>
 
-				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
-					<legend class="fieldset-legend">Placement</legend>
+				<FormSection section="placement" legend="Placement">
 					{
 						vecHeaders.map(({ key, label, placeholder }) => (
 							<div class="grid grid-cols-2 gap-2">
@@ -250,10 +252,9 @@ const vecHeaders = [
 							</div>
 						))
 					}
-				</fieldset>
+				</FormSection>
 
-				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
-					<legend class="fieldset-legend">bgcolor[]</legend>
+				<FormSection section="bgcolor" legend="bgcolor[]">
 					<label class="flex flex-col gap-1">
 						<span class="label text-xs">Form colour</span>
 						<input
@@ -286,10 +287,9 @@ const vecHeaders = [
 							class="input input-sm font-mono"
 						/>
 					</label>
-				</fieldset>
+				</FormSection>
 
-				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
-					<legend class="fieldset-legend">allow_close[]</legend>
+				<FormSection section="allow_close" legend="allow_close[]">
 					<label class="flex flex-col gap-1">
 						<span class="label text-xs">Close with Escape</span>
 						<select name="fsAllowClose" data-header="allow_close" class="select select-sm">
@@ -302,7 +302,69 @@ const vecHeaders = [
 						<code>*_exit[]</code> elements and <code>core.close_formspec()</code> close the form either way.
 						Needs formspec_version 9 (5.12).
 					</span>
-				</fieldset>
+				</FormSection>
+
+				<FormSection section="listcolors" legend="listcolors[]">
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Slot</span>
+						<input
+							name="fsLcSlot"
+							data-header="listcolors"
+							type="text"
+							spellcheck="false"
+							placeholder="#808080"
+							class="input input-sm font-mono"
+						/>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Hovered slot</span>
+						<input
+							name="fsLcHover"
+							data-header="listcolors"
+							type="text"
+							spellcheck="false"
+							placeholder="#C0C0C0"
+							class="input input-sm font-mono"
+						/>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Slot border</span>
+						<input
+							name="fsLcBorder"
+							data-header="listcolors"
+							type="text"
+							spellcheck="false"
+							placeholder="(no border)"
+							class="input input-sm font-mono"
+						/>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Tooltip background</span>
+						<input
+							name="fsLcTooltipBg"
+							data-header="listcolors"
+							type="text"
+							spellcheck="false"
+							placeholder="#6E823C"
+							class="input input-sm font-mono"
+						/>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="label text-xs">Tooltip text</span>
+						<input
+							name="fsLcTooltipText"
+							data-header="listcolors"
+							type="text"
+							spellcheck="false"
+							placeholder="#FFFFFF"
+							class="input input-sm font-mono"
+						/>
+					</label>
+					<span class="text-base-content/60 text-xs">
+						Colours for every <code>list[]</code>. Tooltip colours apply to <code>tooltip[]</code> elements below
+						it that have no colours of their own.
+					</span>
+				</FormSection>
 			</section>
 
 			<!-- Window --------------------------------------------------------------------->
@@ -1371,6 +1433,7 @@ const vecHeaders = [
 		associatedTooltips,
 		type BoxGeom,
 		bgcolorEdit,
+		listcolorsEdit,
 		blockOf,
 		type ContainerStructure,
 		containerStructure,
@@ -1426,6 +1489,7 @@ const vecHeaders = [
 		type Rect,
 		type Screen,
 		tabheaderPartAt,
+		slotAt,
 		tooltipAt,
 	} from './lib/layout';
 	import {
@@ -1435,6 +1499,7 @@ const vecHeaders = [
 		type Formspec,
 		type HeaderKey,
 		isButtonElement,
+		type ListcolorsElement,
 		isButtonType,
 		isUrlButtonType,
 		type ParseResult,
@@ -1930,6 +1995,7 @@ const vecHeaders = [
 					},
 			checkboxIcons,
 			focused: editing ? layout.initialFocus : previewFocus === undefined ? layout.initialFocus : previewFocus,
+			hoveredSlot: editing ? null : hoveredSlotOf(hovered, pointer),
 			tooltip: activeTooltip && pointer ? { spec: activeTooltip, x: pointer.x, y: pointer.y } : null,
 		});
 		if (!editing) return;
@@ -2082,7 +2148,16 @@ const vecHeaders = [
 	// ---- form tab <-> header elements ---------------------------------------------
 
 	/** A Form tab group: a header element, or a form-wide body element */
-	type FormGroup = HeaderKey | 'bgcolor' | 'allow_close';
+	type FormGroup = HeaderKey | 'bgcolor' | 'listcolors' | 'allow_close';
+
+	/** listcolors[] arguments and their Form tab fields */
+	const LISTCOLORS_FIELDS = [
+		['slotBg', 'fsLcSlot'],
+		['slotBgHover', 'fsLcHover'],
+		['slotBorder', 'fsLcBorder'],
+		['tooltipBg', 'fsLcTooltipBg'],
+		['tooltipText', 'fsLcTooltipText'],
+	] as const;
 
 	const lastBgcolor = (): BgcolorElement | undefined =>
 		parsed.formspec.elements.findLast((el): el is BgcolorElement => el.type === 'bgcolor');
@@ -2105,6 +2180,8 @@ const vecHeaders = [
 		set('fsBgColor', bg?.color);
 		set('fsBgFullscreen', bg?.fullscreen ?? '');
 		set('fsBgFullscreenColor', bg?.fbgcolor);
+		const lc = parsed.formspec.elements.findLast((el): el is ListcolorsElement => el.type === 'listcolors');
+		for (const [key, name] of LISTCOLORS_FIELDS) set(name, lc?.[key] || undefined);
 		const ac = parsed.formspec.elements.findLast((el) => el.type === 'allow_close');
 		set('fsAllowClose', ac?.type === 'allow_close' ? String(isYes(ac.value)) : '');
 	}
@@ -2161,6 +2238,23 @@ const vecHeaders = [
 				const [color, fullscreen, fbgcolor] = args;
 				return serializeElement({ type: 'bgcolor', color, fullscreen, fbgcolor });
 			}
+			case 'listcolors': {
+				const v = Object.fromEntries(
+					LISTCOLORS_FIELDS.map(([key, name]) => [key, field(name).value.trim()]),
+				) as Record<(typeof LISTCOLORS_FIELDS)[number][0], string>;
+				const all = Object.values(v);
+				if (all.every((a) => a === '')) return null;
+				if (all.some((a) => /[[\];]/.test(a))) return undefined;
+				const tooltips = v.tooltipBg || v.tooltipText;
+				return serializeElement({
+					type: 'listcolors',
+					slotBg: v.slotBg,
+					slotBgHover: v.slotBgHover,
+					slotBorder: v.slotBorder || (tooltips ? '' : undefined),
+					tooltipBg: tooltips ? v.tooltipBg : undefined,
+					tooltipText: tooltips ? v.tooltipText : undefined,
+				});
+			}
 			case 'allow_close': {
 				const v = field('fsAllowClose').value;
 				return v ? serializeElement({ type: 'allow_close', value: v }) : null;
@@ -2175,7 +2269,9 @@ const vecHeaders = [
 				? null
 				: group === 'bgcolor'
 					? bgcolorEdit(source.value, parsed, text)
-					: group === 'allow_close'
+					: group === 'listcolors'
+						? listcolorsEdit(source.value, parsed, text)
+						: group === 'allow_close'
 						? allowCloseEdit(source.value, parsed, text)
 						: headerEdit(source.value, parsed, group, text);
 		if (edit && source.value.slice(edit.start, edit.end) !== edit.text) replaceSource(edit, true);
@@ -2188,6 +2284,7 @@ const vecHeaders = [
 	/** Form-wide elements, associated tooltips and field flags: edited elsewhere, so not in the Elements list */
 	const isUnlisted = (el: FormspecElement, i: number) =>
 		el.type === 'bgcolor' ||
+		el.type === 'listcolors' ||
 		el.type === 'listring' ||
 		el.type === 'allow_close' ||
 		assoc.hidden.has(i) ||
@@ -2281,6 +2378,7 @@ const vecHeaders = [
 				return el.body.replace(/\s+/g, ' ');
 			case 'container_end':
 			case 'bgcolor':
+			case 'listcolors':
 			case 'allow_close':
 				return '';
 		}
@@ -2546,7 +2644,7 @@ const vecHeaders = [
 	function syncPropsFields() {
 		const el = selected === null || multi ? undefined : parsed.formspec.elements[selected];
 		if (el?.type !== 'container') lastCntSelected = null;
-		const showEmpty = !el || el.type === 'bgcolor' || el.type === 'allow_close';
+		const showEmpty = !el || el.type === 'bgcolor' || el.type === 'listcolors' || el.type === 'allow_close';
 		const runCount = multi ? listedIndices().filter((i) => i >= multi!.start && i <= multi!.end).length : 0;
 		propsEmpty.textContent = multi ? `${runCount} elements selected. Move, Group and Delete act on all of them.` : emptyText;
 		const showRaw = el?.type === 'raw';
@@ -3556,6 +3654,13 @@ const vecHeaders = [
 		}
 	}
 
+	/** The list slot under the pointer when element `i` is the hovered one */
+	function hoveredSlotOf(i: number | null, p: { x: number; y: number } | null) {
+		const el = i === null ? null : layout.elements[i];
+		const slot = el?.kind === 'list' && p ? slotAt(el, p.x, p.y) : null;
+		return i === null || slot === null ? null : { index: i, slot };
+	}
+
 	function setPreviewPointer(
 		nextHovered: number | null,
 		nextPressed: number | null,
@@ -3565,8 +3670,16 @@ const vecHeaders = [
 		const hasTooltip = nextPointer !== null && tooltipAt(layout, nextPointer.x, nextPointer.y) !== null;
 		const moved =
 			nextPointer?.x !== pointer?.x || nextPointer?.y !== pointer?.y;
+		const slotBefore = hoveredSlotOf(hovered, pointer)?.slot;
+		const slotChanged = hoveredSlotOf(nextHovered, nextPointer)?.slot !== slotBefore;
 		pointer = nextPointer;
-		if (nextHovered !== hovered || nextPressed !== pressed || hadTooltip || (hasTooltip && moved)) {
+		if (
+			nextHovered !== hovered ||
+			nextPressed !== pressed ||
+			slotChanged ||
+			hadTooltip ||
+			(hasTooltip && moved)
+		) {
 			hovered = nextHovered;
 			pressed = nextPressed;
 			draw();
@@ -3962,6 +4075,12 @@ const vecHeaders = [
 		field('backdrop').value = win.backdrop;
 	}
 
+	const formSections = [...document.querySelectorAll<HTMLDetailsElement>('#form-panel details[data-section]')];
+
+	function applyOpenSections(open: readonly string[]) {
+		for (const d of formSections) d.open = open.includes(d.dataset.section ?? '');
+	}
+
 	function readSession(): FormspecSessionData {
 		return {
 			source: source.value,
@@ -3970,6 +4089,7 @@ const vecHeaders = [
 			window: readWindowSettings(),
 			editMode: editMode.checked,
 			actualSize: actualSize.checked,
+			openSections: formSections.filter((d) => d.open).map((d) => d.dataset.section ?? ''),
 		};
 	}
 
@@ -4069,6 +4189,7 @@ const vecHeaders = [
 		multi = null;
 		source.value = DEFAULT_FORMSPEC;
 		applyWindowSettings(DEFAULT_WINDOW_SETTINGS);
+		applyOpenSections([]);
 		editMode.checked = true;
 		actualSize.checked = false;
 		applyEditMode();
@@ -4138,6 +4259,7 @@ const vecHeaders = [
 		refit();
 		scheduleSessionSave();
 	});
+	for (const d of formSections) d.addEventListener('toggle', scheduleSessionSave);
 	new ResizeObserver(refit).observe(preview);
 
 	for (const [key, url] of [
@@ -4161,6 +4283,7 @@ const vecHeaders = [
 		applyWindowSettings(savedSession.window);
 		editMode.checked = savedSession.editMode;
 		actualSize.checked = savedSession.actualSize;
+		applyOpenSections(savedSession.openSections);
 	}
 
 	const fontFace = new FontFace(FONT_FAMILY, `url(${arimoUrl})`);

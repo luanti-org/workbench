@@ -102,6 +102,8 @@ const sessionSchema = z.object({
 	window: windowSettingsSchema,
 	editMode: z.catch(z.boolean(), true),
 	actualSize: z.catch(z.boolean(), false),
+	/** Form tab sections the user left expanded. */
+	openSections: z.catch(z.array(z.string()), []),
 });
 
 export type FormspecSessionData = z.infer<typeof sessionSchema>;

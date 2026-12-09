@@ -199,6 +199,17 @@ export interface ListringElement {
 	list?: string;
 }
 
+/** listcolors[]: raw colour strings, kept even when invalid since the engine then keeps the previous colour */
+export interface ListcolorsElement {
+	type: 'listcolors';
+	slotBg: string;
+	slotBgHover: string;
+	slotBorder?: string;
+	/** Only with all five arguments */
+	tooltipBg?: string;
+	tooltipText?: string;
+}
+
 export interface CheckboxElement {
 	type: 'checkbox';
 	x: number;
@@ -344,6 +355,7 @@ export type Element =
 	| FieldFlagElement
 	| ListElement
 	| ListringElement
+	| ListcolorsElement
 	| CheckboxElement
 	| BgcolorElement
 	| TooltipElement
@@ -412,6 +424,7 @@ const SUPPORTED = new Set([
 	'field_enter_after_edit',
 	'list',
 	'listring',
+	'listcolors',
 	'checkbox',
 	'bgcolor',
 	'tooltip',
@@ -799,6 +812,44 @@ function parseListring(p: Parser, body: string): boolean {
 	return true;
 }
 
+function parseListcolors(p: Parser, body: string): boolean {
+	const args = p.args('listcolors', body, 2, 5);
+	if (!args) return false;
+	if (args.length === 4) {
+		p.report(
+			'error',
+			"listcolors: expected 2, 3 or 5 arguments separated by ';', got 4; skipped",
+		);
+		return false;
+	}
+	const names = [
+		'slot',
+		'hovered slot',
+		'slot border',
+		'tooltip background',
+		'tooltip text',
+	];
+	for (let k = 0; k < Math.min(args.length, 5); k++) {
+		if (!parseColor(args[k]))
+			p.report(
+				'warning',
+				`listcolors: invalid ${names[k]} colour "${args[k]}"; the previous one is kept`,
+			);
+	}
+	const el: ListcolorsElement = {
+		type: 'listcolors',
+		slotBg: args[0],
+		slotBgHover: args[1],
+	};
+	if (args.length >= 3) el.slotBorder = args[2];
+	if (args.length >= 5) {
+		el.tooltipBg = args[3];
+		el.tooltipText = args[4];
+	}
+	p.push(el);
+	return true;
+}
+
 function parseCheckbox(p: Parser, body: string): boolean {
 	const args = p.args('checkbox', body, 3, 4);
 	if (!args) return false;
@@ -1133,6 +1184,7 @@ function parseBodyElement(p: Parser, text: string) {
 		handled = parseFieldFlag(p, name, body);
 	else if (name === 'list') handled = parseList(p, body);
 	else if (name === 'listring') handled = parseListring(p, body);
+	else if (name === 'listcolors') handled = parseListcolors(p, body);
 	else if (name === 'container') handled = parseContainer(p, body);
 	else if (name === 'scroll_container') handled = parseScrollContainer(p, body);
 	else if (name === 'scrollbar') handled = parseScrollBar(p, body);

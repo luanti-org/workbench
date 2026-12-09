@@ -533,15 +533,14 @@ export function headerEdit(
 	return replacement(source, result.headerRanges[key], text, at);
 }
 
-/** Sets the last bgcolor[] (the one that wins) to `text`, removes it when null, or adds one after the header */
-export function bgcolorEdit(
+/** Sets the last element of `type` to `text`, removes it when null, or adds one after the header */
+function lastOfTypeEdit(
 	source: string,
 	result: ParseResult,
+	type: 'bgcolor' | 'listcolors',
 	text: string | null,
 ): SourceEdit | null {
-	const i = result.formspec.elements.findLastIndex(
-		(el) => el.type === 'bgcolor',
-	);
+	const i = result.formspec.elements.findLastIndex((el) => el.type === type);
 	return replacement(
 		source,
 		i === -1 ? undefined : result.ranges[i],
@@ -549,6 +548,20 @@ export function bgcolorEdit(
 		result.headerEnd,
 	);
 }
+
+/** Sets the last bgcolor[] (the one that wins) to `text`, removes it when null, or adds one after the header */
+export const bgcolorEdit = (
+	source: string,
+	result: ParseResult,
+	text: string | null,
+): SourceEdit | null => lastOfTypeEdit(source, result, 'bgcolor', text);
+
+/** Sets the last listcolors[] to `text`, removes it when null, or adds one after the header, before any tooltip */
+export const listcolorsEdit = (
+	source: string,
+	result: ParseResult,
+	text: string | null,
+): SourceEdit | null => lastOfTypeEdit(source, result, 'listcolors', text);
 
 /** Sets allow_close[] to `text`, or removes it when null; earlier ones are removed, as only the last counts */
 export function allowCloseEdit(

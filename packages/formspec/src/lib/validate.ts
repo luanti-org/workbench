@@ -1,3 +1,4 @@
+import { parseColor } from './color';
 import { containerStructure, elementName } from './edit';
 import { type Diagnostic, isButtonElement, type ParseResult } from './parse';
 
@@ -187,6 +188,27 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 					: textareaNames.has(el.name)
 						? `${el.type}: "${el.name}" is a textarea, where Enter adds a line`
 						: `${el.type}: no field named "${el.name}"`,
+				start: range.start,
+				end: range.end,
+			});
+		}
+	}
+
+	// Tooltips take the listcolors[] tooltip colours in effect when they are parsed
+	let plainTooltips = 0;
+	for (let i = 0; i < elements.length; i++) {
+		const el = elements[i];
+		if (el.type === 'tooltip' && el.bgcolor === undefined) plainTooltips++;
+		else if (
+			el.type === 'listcolors' &&
+			plainTooltips > 0 &&
+			((el.tooltipBg !== undefined && parseColor(el.tooltipBg)) ||
+				(el.tooltipText !== undefined && parseColor(el.tooltipText)))
+		) {
+			const range = ranges[i] ?? { start: 0, end: 0 };
+			diagnostics.push({
+				level: 'warning',
+				message: `listcolors: ${plainTooltips === 1 ? 'a tooltip[] above it keeps' : `${plainTooltips} tooltip[] above it keep`} the default tooltip colours; move it before them`,
 				start: range.start,
 				end: range.end,
 			});

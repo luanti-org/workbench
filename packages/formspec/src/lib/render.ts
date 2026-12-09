@@ -53,6 +53,8 @@ export interface RenderOptions {
 	checkboxIcons?: CheckboxImages;
 	/** Focused element index; defaults to layout.initialFocus when undefined */
 	focused?: number | null;
+	/** The hovered slot of a list (with Edit off), by element index */
+	hoveredSlot?: { index: number; slot: number } | null;
 	/** Active tooltip at pointer position, drawn on top of the form */
 	tooltip?: { spec: TooltipSpec; x: number; y: number } | null;
 }
@@ -70,13 +72,42 @@ function fill(
 	ctx.fillRect(c.x1, c.y1, c.x2 - c.x1, c.y2 - c.y1);
 }
 
-/** GUIInventoryList::draw: each slot's fill starts one pixel above its clipped rect */
-function drawList(ctx: CanvasRenderingContext2D, el: ListLayout) {
-	for (const slot of el.slots) {
+/**
+ * GUIInventoryList::draw: each slot's fill starts one pixel above its clipped rect. Borders are
+ * lines drawn after all fills, on the pixels of their vertices: the slot grown by one pixel up and
+ * left, clipped to the list, then its top raised one more pixel.
+ */
+function drawList(
+	ctx: CanvasRenderingContext2D,
+	el: ListLayout,
+	hoveredSlot: number | null,
+) {
+	const borders: Rect[] = [];
+	el.slots.forEach((slot, i) => {
 		const c = intersect(slot, el.clip);
-		if (c.x2 <= c.x1 || c.y2 <= c.y1) continue;
-		fill(ctx, el.slotColor, { ...c, y1: c.y1 - 1 });
-	}
+		if (c.x2 <= c.x1 || c.y2 <= c.y1) return;
+		const color = i === hoveredSlot ? el.hoverColor : el.slotColor;
+		fill(ctx, color, { ...c, y1: c.y1 - 1 });
+		if (el.borderColor) {
+			const b = intersect(
+				{ ...slot, x1: slot.x1 - 1, y1: slot.y1 - 1 },
+				el.clip,
+			);
+			borders.push({ ...b, y1: b.y1 - 1 });
+		}
+	});
+	if (!el.borderColor) return;
+	for (const b of borders) outline(ctx, el.borderColor, b);
+}
+
+/** A one-pixel rectangle outline covering x1..x2 and y1..y2 inclusive, each pixel blended once */
+function outline(ctx: CanvasRenderingContext2D, color: Color, b: Rect) {
+	fill(ctx, color, { x1: b.x1, y1: b.y1, x2: b.x2 + 1, y2: b.y1 + 1 });
+	if (b.y2 > b.y1)
+		fill(ctx, color, { x1: b.x1, y1: b.y2, x2: b.x2 + 1, y2: b.y2 + 1 });
+	fill(ctx, color, { x1: b.x1, y1: b.y1 + 1, x2: b.x1 + 1, y2: b.y2 });
+	if (b.x2 > b.x1)
+		fill(ctx, color, { x1: b.x2, y1: b.y1 + 1, x2: b.x2 + 1, y2: b.y2 });
 }
 
 /** CGUISkin::drawColored3DButtonPaneStandard / ...Pressed */
@@ -702,7 +733,12 @@ export function renderFormspec(
 			drawButton(ctx, layout.font, el, options.buttonState?.(i) ?? 'default');
 		else if (el?.kind === 'label') drawLabel(ctx, layout.font, el);
 		else if (el?.kind === 'box') fill(ctx, el.color, el.rect, el.clip);
-		else if (el?.kind === 'list') drawList(ctx, el);
+		else if (el?.kind === 'list')
+			drawList(
+				ctx,
+				el,
+				options.hoveredSlot?.index === i ? options.hoveredSlot.slot : null,
+			);
 		else if (el?.kind === 'field')
 			drawField(ctx, layout.font, el, i === focused);
 		else if (el?.kind === 'textarea')
