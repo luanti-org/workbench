@@ -19,7 +19,7 @@ import X from '@lucide/astro/icons/x';
 import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
 import ToolLayout from '@workbench/ui/ToolLayout.astro';
 import FormSection from './FormSection.astro';
-import { ELEMENT_DEFAULTS } from './lib/edit';
+import { ELEMENT_DEFAULTS, ELEMENT_GROUPS } from './lib/edit';
 import {
 	BACKDROP_OPTIONS,
 	DEFAULT_FORMSPEC,
@@ -581,29 +581,15 @@ const vecHeaders = [
 					</li>
 				</template>
 				<div class="mt-1 flex items-center gap-1">
-					<details id="add-element-menu" class="dropdown">
-						<summary
-							class="btn btn-sm btn-square btn-outline border-base-300 bg-base-100"
-							title="Add element"
-							aria-label="Add element"
-						>
-							<Plus size={16} aria-hidden="true" />
-						</summary>
-						<ul class="menu dropdown-content bg-base-100 rounded-box border-base-300 z-10 mt-1 w-56 border p-1 shadow-lg">
-							{
-								ELEMENT_DEFAULTS.map((d) => (
-									<li>
-										<button type="button" data-add-element={d.key} class="font-mono text-sm">
-											{d.label}
-										</button>
-									</li>
-								))
-							}
-							<li>
-								<button type="button" id="add-ring" class="text-sm">List ring…</button>
-							</li>
-						</ul>
-					</details>
+					<button
+						type="button"
+						id="add-element"
+						class="btn btn-sm btn-square btn-outline border-base-300 bg-base-100"
+						title="Add element"
+						aria-label="Add element"
+					>
+						<Plus size={16} aria-hidden="true" />
+					</button>
 					<button
 						type="button"
 						id="move-element-up"
@@ -1580,6 +1566,46 @@ const vecHeaders = [
 		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
 	</dialog>
 
+	<!-- Add Element Picker -->
+	<dialog id="add-element-dialog" class="modal modal-bottom sm:modal-middle">
+		<div class="modal-box flex h-[90dvh] max-h-none flex-col p-0 sm:h-auto sm:max-h-[80vh] sm:max-w-2xl">
+			<div class="border-base-300 flex items-center justify-between border-b px-4 py-3">
+				<h3 class="text-lg font-bold">Add element</h3>
+				<form method="dialog">
+					<button type="submit" class="btn btn-sm btn-square btn-ghost" title="Close" aria-label="Close">
+						<X size={16} aria-hidden="true" />
+					</button>
+				</form>
+			</div>
+			<div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+				{
+					ELEMENT_GROUPS.map((g) => (
+						<section>
+							<h4 class="bg-base-100 text-base-content/60 sticky top-0 z-10 pt-3 pb-1 text-xs font-semibold tracking-wide uppercase">
+								{g}
+							</h4>
+							<div class="grid grid-cols-1 gap-1 sm:grid-cols-2 sm:gap-2">
+								{ELEMENT_DEFAULTS.filter((d) => d.group === g).map((d) => (
+									<button type="button" data-add-element={d.key} class="add-element-item">
+										<span class="font-mono text-sm">{d.label}</span>
+										<span class="text-base-content/60 text-xs">{d.hint}</span>
+									</button>
+								))}
+								{g === 'Inventory' && (
+									<button type="button" id="add-ring" class="add-element-item">
+										<span class="text-sm">List ring…</span>
+										<span class="text-base-content/60 text-xs">Where shift-click moves items between lists</span>
+									</button>
+								)}
+							</div>
+						</section>
+					))
+				}
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+
 	<dialog id="ring-dialog" class="modal">
 		<div class="modal-box max-w-xl">
 			<h3 class="mb-1 text-lg font-bold">List ring</h3>
@@ -1675,6 +1701,31 @@ const vecHeaders = [
 </ToolLayout>
 
 <style is:global>
+	#add-element-dialog[data-docked] > .modal-box {
+		position: fixed;
+		top: var(--dock-top);
+		right: var(--dock-right);
+		height: var(--dock-h);
+		max-height: none;
+		border-radius: var(--radius-box) 0 0 var(--radius-box);
+	}
+	.add-element-item {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.125rem;
+		padding: 0.5rem 0.75rem;
+		text-align: left;
+		border: 1px solid var(--color-base-300);
+		border-radius: var(--radius-field);
+		cursor: pointer;
+	}
+	.add-element-item:hover,
+	.add-element-item:focus-visible {
+		background: var(--color-base-200);
+		border-color: var(--color-primary);
+		outline: none;
+	}
 	#preview[data-actual] {
 		align-items: flex-start;
 		justify-content: flex-start;
@@ -1902,7 +1953,7 @@ const vecHeaders = [
 	const ringProblems = $('#ring-problems');
 	const ringApply = $<HTMLButtonElement>('#ring-apply');
 	const elementRowTpl = $<HTMLTemplateElement>('#element-row-tpl');
-	const addElementMenu = $<HTMLDetailsElement>('#add-element-menu');
+	const addElementDialog = $<HTMLDialogElement>('#add-element-dialog');
 	const moveElementUpBtn = $<HTMLButtonElement>('#move-element-up');
 	const moveElementDownBtn = $<HTMLButtonElement>('#move-element-down');
 	const deleteElementBtn = $<HTMLButtonElement>('#delete-element');
@@ -3182,20 +3233,33 @@ const vecHeaders = [
 	function addElement(key: string) {
 		const def = ELEMENT_DEFAULTS.find((d) => d.key === key);
 		if (!def) return;
-		addElementMenu.open = false;
+		addElementDialog.close();
 		const edit = appendElementEdit(source.value, parsed, serializeElement(def.element));
 		replaceSource(edit, true);
 		select(parsed.formspec.elements.length - 1, true);
 	}
 
-	for (const btn of addElementMenu.querySelectorAll<HTMLButtonElement>('[data-add-element]')) {
+	const wideLayout = window.matchMedia('(width >= 64rem)');
+	/** On wide layouts, fly the picker out of the right panel's left edge */
+	function dockAddElementDialog() {
+		const panel = $('#tool-right-panel').getBoundingClientRect();
+		const docked = wideLayout.matches && panel.width > 0;
+		addElementDialog.toggleAttribute('data-docked', docked);
+		if (!docked) return;
+		addElementDialog.style.setProperty('--dock-top', `${panel.top}px`);
+		addElementDialog.style.setProperty('--dock-right', `${window.innerWidth - panel.left}px`);
+		addElementDialog.style.setProperty('--dock-h', `${panel.height}px`);
+	}
+	$('#add-element').addEventListener('click', () => {
+		dockAddElementDialog();
+		addElementDialog.showModal();
+	});
+	window.addEventListener('resize', () => {
+		if (addElementDialog.open) dockAddElementDialog();
+	});
+	for (const btn of addElementDialog.querySelectorAll<HTMLButtonElement>('[data-add-element]')) {
 		btn.addEventListener('click', () => addElement(btn.dataset.addElement!));
 	}
-	document.addEventListener('click', (e) => {
-		if (addElementMenu.open && !addElementMenu.contains(e.target as Node)) {
-			addElementMenu.open = false;
-		}
-	});
 	moveElementUpBtn.addEventListener('click', () => moveSelectedElement(-1));
 	moveElementDownBtn.addEventListener('click', () => moveSelectedElement(1));
 	deleteElementBtn.addEventListener('click', deleteSelectedElement);
@@ -3278,7 +3342,7 @@ const vecHeaders = [
 	}
 
 	function openRingDialog() {
-		addElementMenu.open = false;
+		addElementDialog.close();
 		const rules = formRules();
 		ringDraft = minimalRules(rules).map((r) => ({ ...r }));
 		ringOriginal = rulesKey(rules);

@@ -30,6 +30,16 @@ import {
 import { formatNumber, serializeElement } from './serialize';
 import { isYes } from './tokenize';
 
+/** Sections of the add-element picker, in display order */
+export const ELEMENT_GROUPS = [
+	'Buttons',
+	'Text',
+	'Inputs',
+	'Images',
+	'Inventory',
+] as const;
+export type ElementGroup = (typeof ELEMENT_GROUPS)[number];
+
 export interface ElementDefault {
 	key:
 		| 'button'
@@ -58,6 +68,9 @@ export interface ElementDefault {
 		| 'tooltip'
 		| 'list';
 	label: string;
+	group: ElementGroup;
+	/** One line for the add-element picker */
+	hint: string;
 	element:
 		| ButtonElement
 		| ImageButtonElement
@@ -85,6 +98,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'button',
 		label: 'button[]',
+		group: 'Buttons',
+		hint: 'Sends a field to the server when pressed',
 		element: {
 			type: 'button',
 			x: 1,
@@ -98,6 +113,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'button_exit',
 		label: 'button_exit[]',
+		group: 'Buttons',
+		hint: 'Button that also closes the form',
 		element: {
 			type: 'button_exit',
 			x: 1,
@@ -111,6 +128,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'button_url',
 		label: 'button_url[]',
+		group: 'Buttons',
+		hint: 'Button that opens a web link',
 		element: {
 			type: 'button_url',
 			x: 1,
@@ -125,6 +144,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'button_url_exit',
 		label: 'button_url_exit[]',
+		group: 'Buttons',
+		hint: 'Opens a web link and closes the form',
 		element: {
 			type: 'button_url_exit',
 			x: 1,
@@ -139,6 +160,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'image_button',
 		label: 'image_button[]',
+		group: 'Buttons',
+		hint: 'Button showing an image',
 		element: {
 			type: 'image_button',
 			x: 1,
@@ -153,6 +176,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'image_button_exit',
 		label: 'image_button_exit[]',
+		group: 'Buttons',
+		hint: 'Image button that closes the form',
 		element: {
 			type: 'image_button_exit',
 			x: 1,
@@ -167,6 +192,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'image',
 		label: 'image[]',
+		group: 'Images',
+		hint: 'Static texture',
 		element: {
 			type: 'image',
 			x: 1,
@@ -179,6 +206,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'animated_image',
 		label: 'animated_image[]',
+		group: 'Images',
+		hint: 'Texture played as frames',
 		element: {
 			type: 'animated_image',
 			x: 1,
@@ -195,6 +224,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'background',
 		label: 'background[]',
+		group: 'Images',
+		hint: 'Texture behind the whole form',
 		element: {
 			type: 'background',
 			x: 0,
@@ -208,6 +239,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'background9',
 		label: 'background9[]',
+		group: 'Images',
+		hint: 'Background stretched by its 9-slice middle',
 		element: {
 			type: 'background9',
 			x: 0,
@@ -222,6 +255,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'label',
 		label: 'label[]',
+		group: 'Text',
+		hint: 'Single line of text',
 		element: {
 			type: 'label',
 			x: 1,
@@ -232,6 +267,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'vertlabel',
 		label: 'vertlabel[]',
+		group: 'Text',
+		hint: 'Text written top to bottom',
 		element: {
 			type: 'vertlabel',
 			x: 1,
@@ -242,6 +279,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'box',
 		label: 'box[]',
+		group: 'Images',
+		hint: 'Solid coloured rectangle',
 		element: {
 			type: 'box',
 			x: 1,
@@ -254,6 +293,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'field',
 		label: 'field[]',
+		group: 'Inputs',
+		hint: 'Single-line text input',
 		element: {
 			type: 'field',
 			x: 1,
@@ -268,6 +309,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'pwdfield',
 		label: 'pwdfield[]',
+		group: 'Inputs',
+		hint: 'Text input with hidden characters',
 		element: {
 			type: 'pwdfield',
 			x: 1,
@@ -281,6 +324,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'textarea',
 		label: 'textarea[]',
+		group: 'Inputs',
+		hint: 'Multi-line text input, or read-only text',
 		element: {
 			type: 'textarea',
 			x: 1,
@@ -295,6 +340,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'textlist',
 		label: 'textlist[]',
+		group: 'Inputs',
+		hint: 'Scrollable list of selectable rows',
 		element: {
 			type: 'textlist',
 			x: 1,
@@ -308,6 +355,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'checkbox',
 		label: 'checkbox[]',
+		group: 'Inputs',
+		hint: 'On/off toggle with a label',
 		element: {
 			type: 'checkbox',
 			x: 1,
@@ -320,6 +369,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'scrollbar',
 		label: 'scrollbar[]',
+		group: 'Inputs',
+		hint: 'Standalone scrollbar or slider',
 		element: {
 			type: 'scrollbar',
 			x: 1,
@@ -334,6 +385,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'scrollbaroptions',
 		label: 'scrollbaroptions[]',
+		group: 'Inputs',
+		hint: 'Range and steps for the next scrollbars',
 		element: {
 			type: 'scrollbaroptions',
 			min: 0,
@@ -347,6 +400,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'tabheader',
 		label: 'tabheader[]',
+		group: 'Inputs',
+		hint: 'Row of tabs',
 		element: {
 			type: 'tabheader',
 			x: 0,
@@ -361,6 +416,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'dropdown',
 		label: 'dropdown[]',
+		group: 'Inputs',
+		hint: 'Pick one item from a list',
 		element: {
 			type: 'dropdown',
 			x: 1,
@@ -375,6 +432,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'set_focus',
 		label: 'set_focus[]',
+		group: 'Inputs',
+		hint: 'Element focused when the form opens',
 		element: {
 			type: 'set_focus',
 			name: 'field',
@@ -384,6 +443,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'tooltip',
 		label: 'tooltip[]',
+		group: 'Text',
+		hint: 'Hover text for an element or area',
 		element: {
 			type: 'tooltip',
 			mode: 'area',
@@ -397,6 +458,8 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 	{
 		key: 'list',
 		label: 'list[]',
+		group: 'Inventory',
+		hint: 'Grid of inventory slots',
 		element: {
 			type: 'list',
 			location: 'current_player',
