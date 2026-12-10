@@ -2,11 +2,15 @@
 import { type Color, cssColor } from './color';
 import { type FontMetrics, placeGlyphs } from './font';
 import {
+	type AnimatedImageLayout,
+	type BackgroundLayout,
 	type ButtonLayout,
 	type CheckboxLayout,
 	type DropdownLayout,
 	type DropdownListLayout,
 	type FieldLayout,
+	type ImageButtonLayout,
+	type ImageLayout,
 	intersect,
 	type LabelLayout,
 	type Layout,
@@ -31,16 +35,22 @@ import {
 	TEXT_DISTANCE_X,
 } from './skin';
 import { textOrigin } from './text';
+import {
+	type AxisSpan,
+	computeNineSlices,
+	type PixelRect,
+	wrapSliceAxis,
+} from './textures';
 
 /** Family name the page registers Arimo-Regular.ttf under */
 export const FONT_FAMILY = 'Luanti Arimo';
 
-export type CheckboxImages = Partial<
-	Record<
-		'16' | '32' | '64',
-		CanvasImageSource & { width: number; height: number }
-	>
->;
+export type TextureSource = CanvasImageSource & {
+	width: number;
+	height: number;
+};
+
+export type CheckboxImages = Partial<Record<'16' | '32' | '64', TextureSource>>;
 
 export interface RenderOptions {
 	/** What the form is drawn over (the 3D world in game) */
@@ -51,6 +61,10 @@ export interface RenderOptions {
 	checkboxChecked?: (index: number) => boolean;
 	/** Loaded checkbox_16/32/64.png images for density > 1.5 */
 	checkboxIcons?: CheckboxImages;
+	/** Resolves a texture name (and optional frame count for animated_image) to an image source */
+	textures?: (name: string, frameCount?: number) => TextureSource | null;
+	/** Elapsed ms for animated_image playback in View mode; 0 or omitted holds frameStart */
+	animationTimeMs?: number;
 	/** Focused element index; defaults to layout.initialFocus when undefined */
 	focused?: number | null;
 	/** The hovered slot of a list (with Edit off), by element index */
@@ -483,6 +497,192 @@ function drawGlyphs(
 	ctx.restore();
 }
 
+function drawSpan(
+	ctx: CanvasRenderingContext2D,
+	img: TextureSource,
+	sx: AxisSpan,
+	sy: AxisSpan,
+) {
+	if (sx.srcLen <= 0 || sy.srcLen <= 0) return;
+	if (sx.flip || sy.flip) {
+		ctx.save();
+		ctx.translate(
+			sx.flip ? sx.destStart + sx.destLen : sx.destStart,
+			sy.flip ? sy.destStart + sy.destLen : sy.destStart,
+		);
+		ctx.scale(sx.flip ? -1 : 1, sy.flip ? -1 : 1);
+		ctx.drawImage(
+			img,
+			sx.srcStart,
+			sy.srcStart,
+			sx.srcLen,
+			sy.srcLen,
+			0,
+			0,
+			sx.destLen,
+			sy.destLen,
+		);
+		ctx.restore();
+	} else {
+		ctx.drawImage(
+			img,
+			sx.srcStart,
+			sy.srcStart,
+			sx.srcLen,
+			sy.srcLen,
+			sx.destStart,
+			sy.destStart,
+			sx.destLen,
+			sy.destLen,
+		);
+	}
+}
+
+function drawTexture(
+	ctx: CanvasRenderingContext2D,
+	img: TextureSource,
+	dest: Rect,
+	src: PixelRect,
+	clip: Rect,
+	middle: PixelRect | null,
+) {
+	if (clip.x2 <= clip.x1 || clip.y2 <= clip.y1) return;
+	if (dest.x2 <= dest.x1 || dest.y2 <= dest.y1) return;
+	if (src.x2 <= src.x1 || src.y2 <= src.y1) return;
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(clip.x1, clip.y1, clip.x2 - clip.x1, clip.y2 - clip.y1);
+	ctx.clip();
+	ctx.imageSmoothingEnabled = false;
+	if (middle) {
+		for (const slice of computeNineSlices(dest, src, middle)) {
+			const xs = wrapSliceAxis(
+				slice.src.x1,
+				slice.src.x2,
+				slice.dest.x1,
+				slice.dest.x2,
+				img.width,
+			);
+			const ys = wrapSliceAxis(
+				slice.src.y1,
+				slice.src.y2,
+				slice.dest.y1,
+				slice.dest.y2,
+				img.height,
+			);
+			for (const sy of ys) for (const sx of xs) drawSpan(ctx, img, sx, sy);
+		}
+	} else {
+		ctx.drawImage(
+			img,
+			src.x1,
+			src.y1,
+			src.x2 - src.x1,
+			src.y2 - src.y1,
+			dest.x1,
+			dest.y1,
+			dest.x2 - dest.x1,
+			dest.y2 - dest.y1,
+		);
+	}
+	ctx.restore();
+}
+
+function drawImageElement(
+	ctx: CanvasRenderingContext2D,
+	el: ImageLayout | BackgroundLayout,
+	textures?: RenderOptions['textures'],
+) {
+	if (!el.element.texture) return;
+	const img = textures?.(el.element.texture);
+	if (!img || img.width <= 0 || img.height <= 0) return;
+	drawTexture(
+		ctx,
+		img,
+		el.rect,
+		{ x1: 0, y1: 0, x2: img.width, y2: img.height },
+		el.kind === 'background' ? el.drawClip : el.clip,
+		el.middle,
+	);
+}
+
+function drawAnimatedImage(
+	ctx: CanvasRenderingContext2D,
+	el: AnimatedImageLayout,
+	textures?: RenderOptions['textures'],
+	animationTimeMs = 0,
+) {
+	if (!el.element.texture) return;
+	const img = textures?.(el.element.texture, el.frameCount);
+	if (!img || img.width <= 0 || img.height <= 0) return;
+	const fc = Math.max(1, Math.min(el.frameCount, img.height));
+	const frameH = Math.trunc(img.height / fc);
+	if (frameH <= 0) return;
+	const step =
+		animationTimeMs > 0 && fc > 1 && el.frameDuration > 0
+			? Math.trunc(animationTimeMs / el.frameDuration)
+			: 0;
+	const frameIdx = (Math.min(el.frameIndex, fc - 1) + step) % fc;
+	drawTexture(
+		ctx,
+		img,
+		el.rect,
+		{
+			x1: 0,
+			y1: frameH * frameIdx,
+			x2: img.width,
+			y2: frameH * (frameIdx + 1),
+		},
+		el.clip,
+		el.middle,
+	);
+}
+
+function drawImageButton(
+	ctx: CanvasRenderingContext2D,
+	font: FontMetrics,
+	b: ImageButtonLayout,
+	state: ButtonState,
+	textures?: RenderOptions['textures'],
+) {
+	const pressed = state === 'pressed';
+	if (b.drawBorder) {
+		buttonPane(ctx, b.rect, b.clip, buttonColors(state), pressed);
+	}
+	const o = pressed ? 1 : 0;
+	const childRect = {
+		x1: b.rect.x1 + o,
+		y1: b.rect.y1 + o,
+		x2: b.rect.x2 + o,
+		y2: b.rect.y2 + o,
+	};
+	const texName =
+		pressed && b.element.pressedTexture
+			? b.element.pressedTexture
+			: b.element.texture;
+	if (texName) {
+		const img = textures?.(texName);
+		if (img && img.width > 0 && img.height > 0) {
+			drawTexture(
+				ctx,
+				img,
+				childRect,
+				{ x1: 0, y1: 0, x2: img.width, y2: img.height },
+				b.clip,
+				null,
+			);
+		}
+	}
+	const block: TextBlock = {
+		rect: childRect,
+		clip: intersect(childRect, b.clip),
+		text: b.element.label,
+		halign: 'center',
+		valign: 'center',
+	};
+	drawTextBlock(ctx, font, block, SKIN.BUTTON_TEXT);
+}
+
 function drawButton(
 	ctx: CanvasRenderingContext2D,
 	font: FontMetrics,
@@ -731,6 +931,18 @@ export function renderFormspec(
 		const el = layout.elements[i];
 		if (el?.kind === 'button')
 			drawButton(ctx, layout.font, el, options.buttonState?.(i) ?? 'default');
+		else if (el?.kind === 'image_button')
+			drawImageButton(
+				ctx,
+				layout.font,
+				el,
+				options.buttonState?.(i) ?? 'default',
+				options.textures,
+			);
+		else if (el?.kind === 'image' || el?.kind === 'background')
+			drawImageElement(ctx, el, options.textures);
+		else if (el?.kind === 'animated_image')
+			drawAnimatedImage(ctx, el, options.textures, options.animationTimeMs);
 		else if (el?.kind === 'label') drawLabel(ctx, layout.font, el);
 		else if (el?.kind === 'box') fill(ctx, el.color, el.rect, el.clip);
 		else if (el?.kind === 'list')

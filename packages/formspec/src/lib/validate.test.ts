@@ -206,4 +206,32 @@ describe('diagnosticSeverity and diagnosticSummary', () => {
 		);
 		expect(diagnosticSummary([d('error'), d('error')])).toBe('2 errors');
 	});
+
+	it('validates image_button names, animated_image params, middle version, and texture modifiers', () => {
+		const src = [
+			'formspec_version[5]',
+			'size[8,6]',
+			'image_button[1,1;2,1;a.png;;Empty name]',
+			'image[1,2;2,2;a.png^[brighten;8]',
+			'animated_image[1,4;1,1;anim;strip.png;0;-10;3]',
+		].join('\n');
+		const diags = validateFormspec(parseFormspec(src));
+		const msgs = diags.map((x) => `${x.level}:${x.message}`);
+		expect(msgs).toContain('error:image_button: element name is empty');
+		expect(msgs).toContain(
+			'warning:image: 9-slice middle requires formspec_version 6 or later',
+		);
+		expect(msgs).toContain(
+			'info:image: texture modifiers (^...) are not rendered in the preview yet',
+		);
+		expect(msgs).toContain(
+			'warning:animated_image: frame count must be at least 1 (clamped to 1)',
+		);
+		expect(msgs).toContain(
+			'warning:animated_image: frame duration is negative',
+		);
+		expect(msgs).toContain(
+			'warning:animated_image: frame start 3 is outside 1..1',
+		);
+	});
 });

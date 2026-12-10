@@ -27,6 +27,53 @@ export function serializeElement(el: Element): string {
 			const url = isUrlButtonType(el.type) ? `;${el.url ?? ''}` : '';
 			return `${el.type}[${formatNumber(el.x)},${formatNumber(el.y)};${formatNumber(el.w)},${formatNumber(el.h)};${el.name};${formspecEscape(el.label)}${url}]`;
 		}
+		case 'image_button':
+		case 'image_button_exit': {
+			const base = `${el.type}[${formatNumber(el.x)},${formatNumber(el.y)};${formatNumber(el.w)},${formatNumber(el.h)};${formspecEscape(el.texture)};${el.name};${formspecEscape(el.label)}`;
+			if (el.pressedTexture !== undefined) {
+				const noclip = el.noclip ? 'true' : 'false';
+				const border = el.drawBorder === false ? 'false' : 'true';
+				return `${base};${noclip};${border};${formspecEscape(el.pressedTexture)}]`;
+			}
+			if (el.noclip !== undefined || el.drawBorder !== undefined) {
+				const noclip = el.noclip ? 'true' : 'false';
+				const border = el.drawBorder === false ? 'false' : 'true';
+				return `${base};${noclip};${border}]`;
+			}
+			return `${base}]`;
+		}
+		case 'image': {
+			const pos = `${formatNumber(el.x)},${formatNumber(el.y)}`;
+			if (el.w !== undefined && el.h !== undefined) {
+				const middle = el.middle !== undefined ? `;${el.middle}` : '';
+				return `image[${pos};${formatNumber(el.w)},${formatNumber(el.h)};${formspecEscape(el.texture)}${middle}]`;
+			}
+			return `image[${pos};${formspecEscape(el.texture)}]`;
+		}
+		case 'animated_image': {
+			const base = `animated_image[${formatNumber(el.x)},${formatNumber(el.y)};${formatNumber(el.w)},${formatNumber(el.h)};${el.name};${formspecEscape(el.texture)};${Math.trunc(el.frameCount)};${Math.trunc(el.frameDuration)}`;
+			if (el.middle !== undefined) {
+				const start =
+					el.frameStart !== undefined ? String(Math.trunc(el.frameStart)) : '';
+				return `${base};${start};${el.middle}]`;
+			}
+			if (el.frameStart !== undefined) {
+				return `${base};${Math.trunc(el.frameStart)}]`;
+			}
+			return `${base}]`;
+		}
+		case 'background':
+		case 'background9': {
+			const base = `${el.type}[${formatNumber(el.x)},${formatNumber(el.y)};${formatNumber(el.w)},${formatNumber(el.h)};${formspecEscape(el.texture)}`;
+			if (el.middle !== undefined) {
+				const clip = el.autoClip ? 'true' : 'false';
+				return `${base};${clip};${el.middle}]`;
+			}
+			if (el.autoClip !== undefined) {
+				return `${base};${el.autoClip}]`;
+			}
+			return `${base}]`;
+		}
 		case 'label': {
 			const geom =
 				el.w !== undefined && el.h !== undefined

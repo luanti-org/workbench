@@ -1142,3 +1142,88 @@ describe('dropdown', () => {
 		}
 	});
 });
+
+describe('image, background, animated_image, and image_button', () => {
+	it('places backgrounds behind all elements in both v2 and v6, and puts v2 images over buttons', () => {
+		const v6 = layoutFormspec(
+			parseFormspec(
+				'formspec_version[6]size[12,8]button[1,1;2,1;b;B]image[1,1;2,2;a.png]background[0,0;12,8;bg.png;true]',
+			).formspec,
+			screen(1280, 800),
+		);
+		// background (index 2) draws first, then button (0), then image (1)
+		expect(v6.drawOrder).toEqual([2, 0, 1]);
+
+		const v2 = layoutFormspec(
+			parseFormspec(
+				'formspec_version[2]size[12,8]image[6,0.5;2,2;a.png]button[6.5,1;3,1;b3;B]box[7,1.2;2,1.5;#ff000080]background[0,0;12,8;bg.png;true]',
+			).formspec,
+			screen(1280, 800),
+		);
+		// background (3), box (2), button (1), image (0)
+		expect(v2.drawOrder).toEqual([3, 2, 1, 0]);
+	});
+
+	it('applies auto_clip offset on background and preserves pixel size on 2-arg image', () => {
+		const src = [
+			'formspec_version[6]',
+			'size[12,8]',
+			'background[0.5,1;12,8;bg.png;true]',
+			'image[1,1;custom.png]',
+		].join('\n');
+		const l = layoutFormspec(parseFormspec(src).formspec, screen(1280, 800), {
+			textureSize: (name) =>
+				name === 'custom.png' ? { width: 48, height: 32 } : null,
+		});
+		const bg = l.elements[0];
+		expect(bg?.kind).toBe('background');
+		if (bg?.kind === 'background') {
+			const ox = Math.trunc(Math.fround(0.5 * l.imgsize));
+			const oy = Math.trunc(Math.fround(1 * l.imgsize));
+			expect(bg.rect).toEqual({
+				x1: l.form.x1 + ox,
+				y1: l.form.y1 + oy,
+				x2: l.form.x2 - ox,
+				y2: l.form.y2 - oy,
+			});
+		}
+		const img = l.elements[1];
+		expect(img?.kind).toBe('image');
+		if (img?.kind === 'image') {
+			expect(img.rect.x2 - img.rect.x1).toBe(48);
+			expect(img.rect.y2 - img.rect.y1).toBe(32);
+		}
+	});
+
+	it('treats image and animated_image as click-through while image_button is interactive and supports noclip', () => {
+		const src = [
+			'formspec_version[6]',
+			'size[8,6]',
+			'image[1,1;2,2;preview_1.png]',
+			'animated_image[1,3;2,1;anim;preview_anim.png;4;200;2]',
+			'image_button[7,1;3,1;preview_1.png;ib;Go;true;false;preview_2.png]',
+		].join('\n');
+		const l = layoutFormspec(parseFormspec(src).formspec, screen(1280, 800));
+		const img = l.elements[0];
+		const anim = l.elements[1];
+		const ib = l.elements[2];
+		expect(img?.kind).toBe('image');
+		expect(anim?.kind).toBe('animated_image');
+		expect(ib?.kind).toBe('image_button');
+		if (
+			img?.kind === 'image' &&
+			anim?.kind === 'animated_image' &&
+			ib?.kind === 'image_button'
+		) {
+			// Click-through in View mode
+			expect(elementAt(l, img.rect.x1 + 5, img.rect.y1 + 5)).toBeNull();
+			expect(elementAt(l, anim.rect.x1 + 5, anim.rect.y1 + 5)).toBeNull();
+			expect(anim.frameIndex).toBe(1);
+			// noclip allows image_button to extend past form.x2
+			expect(ib.clip.x2).toBeGreaterThan(l.form.x2);
+			expect(ib.drawBorder).toBe(false);
+			expect(elementAt(l, ib.rect.x2 - 2, ib.rect.y1 + 5)).toBe(2);
+			expect(l.initialFocus).toBe(2);
+		}
+	});
+});

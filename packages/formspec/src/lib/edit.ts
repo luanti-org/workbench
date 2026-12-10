@@ -1,6 +1,8 @@
 // Source edits made from the preview: find the text to replace inside an element's source range.
 import {
+	type AnimatedImageElement,
 	type AreaTooltip,
+	type BackgroundElement,
 	type BoxElement,
 	type ButtonElement,
 	type CheckboxElement,
@@ -9,7 +11,10 @@ import {
 	type FieldElement,
 	type FieldFlagElement,
 	type HeaderKey,
+	type ImageButtonElement,
+	type ImageElement,
 	isButtonElement,
+	isImageButtonElement,
 	type LabelElement,
 	type ListElement,
 	type ParseResult,
@@ -31,6 +36,12 @@ export interface ElementDefault {
 		| 'button_exit'
 		| 'button_url'
 		| 'button_url_exit'
+		| 'image_button'
+		| 'image_button_exit'
+		| 'image'
+		| 'animated_image'
+		| 'background'
+		| 'background9'
 		| 'label'
 		| 'vertlabel'
 		| 'box'
@@ -49,6 +60,10 @@ export interface ElementDefault {
 	label: string;
 	element:
 		| ButtonElement
+		| ImageButtonElement
+		| ImageElement
+		| AnimatedImageElement
+		| BackgroundElement
 		| LabelElement
 		| VertlabelElement
 		| BoxElement
@@ -119,6 +134,89 @@ export const ELEMENT_DEFAULTS: readonly ElementDefault[] = [
 			name: 'link_exit',
 			label: 'Open & exit',
 			url: 'https://example.com',
+		},
+	},
+	{
+		key: 'image_button',
+		label: 'image_button[]',
+		element: {
+			type: 'image_button',
+			x: 1,
+			y: 1,
+			w: 3,
+			h: 1,
+			texture: 'preview_1.png',
+			name: 'img_btn',
+			label: 'Image button',
+		},
+	},
+	{
+		key: 'image_button_exit',
+		label: 'image_button_exit[]',
+		element: {
+			type: 'image_button_exit',
+			x: 1,
+			y: 1,
+			w: 3,
+			h: 1,
+			texture: 'preview_2.png',
+			name: 'img_exit',
+			label: 'Exit',
+		},
+	},
+	{
+		key: 'image',
+		label: 'image[]',
+		element: {
+			type: 'image',
+			x: 1,
+			y: 1,
+			w: 2,
+			h: 2,
+			texture: 'preview_1.png',
+		},
+	},
+	{
+		key: 'animated_image',
+		label: 'animated_image[]',
+		element: {
+			type: 'animated_image',
+			x: 1,
+			y: 1,
+			w: 1.5,
+			h: 1.5,
+			name: 'anim',
+			texture: 'preview_anim.png',
+			frameCount: 4,
+			frameDuration: 300,
+			frameStart: 1,
+		},
+	},
+	{
+		key: 'background',
+		label: 'background[]',
+		element: {
+			type: 'background',
+			x: 0,
+			y: 0,
+			w: 8,
+			h: 6,
+			texture: 'preview_bg.png',
+			autoClip: true,
+		},
+	},
+	{
+		key: 'background9',
+		label: 'background9[]',
+		element: {
+			type: 'background9',
+			x: 0,
+			y: 0,
+			w: 8,
+			h: 6,
+			texture: 'preview_panel9.png',
+			autoClip: true,
+			middle: '8',
 		},
 	},
 	{
@@ -956,6 +1054,8 @@ export function mergeEdits(
 export function elementName(el: Element): string | undefined {
 	if (
 		isButtonElement(el) ||
+		isImageButtonElement(el) ||
+		el.type === 'animated_image' ||
 		el.type === 'field' ||
 		el.type === 'pwdfield' ||
 		el.type === 'textarea' ||
@@ -970,10 +1070,35 @@ export function elementName(el: Element): string | undefined {
 	return undefined;
 }
 
-/** Sized unnamed element (area label, box, or unnamed field) that pairs with an area tooltip */
+/** Unique non-empty texture strings referenced by image elements, in first-seen order */
+export function referencedTextures(elements: readonly Element[]): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	const add = (tex: string | undefined) => {
+		if (!tex || seen.has(tex)) return;
+		seen.add(tex);
+		out.push(tex);
+	};
+	for (const el of elements) {
+		if (
+			el.type === 'image' ||
+			el.type === 'animated_image' ||
+			el.type === 'background' ||
+			el.type === 'background9'
+		) {
+			add(el.texture);
+		} else if (isImageButtonElement(el)) {
+			add(el.texture);
+			add(el.pressedTexture);
+		}
+	}
+	return out;
+}
+
+/** Sized unnamed element (area label, image, box, or unnamed field) that pairs with an area tooltip */
 export function unnamedSizedBox(el: Element): BoxGeom | null {
 	if (
-		el.type === 'label' &&
+		(el.type === 'label' || el.type === 'image') &&
 		el.w !== undefined &&
 		el.h !== undefined &&
 		(el.w !== 0 || el.h !== 0)

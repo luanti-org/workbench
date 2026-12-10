@@ -1,6 +1,7 @@
 // Formspec string -> elements, following GUIFormSpecMenu::regenerateGui and the parse* functions.
 import { parseColor } from './color';
 import type { ArrowVisibility } from './scrollbar';
+import { parseMiddleRect } from './textures';
 import {
 	atof,
 	atoi,
@@ -56,6 +57,81 @@ export function isUrlButtonType(
 	type: string,
 ): type is 'button_url' | 'button_url_exit' {
 	return type === 'button_url' || type === 'button_url_exit';
+}
+
+export type ImageButtonType = 'image_button' | 'image_button_exit';
+
+export function isImageButtonType(type: string): type is ImageButtonType {
+	return type === 'image_button' || type === 'image_button_exit';
+}
+
+export function isImageButtonElement(
+	el: Element | undefined,
+): el is ImageButtonElement {
+	return el !== undefined && isImageButtonType(el.type);
+}
+
+export interface ImageElement {
+	type: 'image';
+	x: number;
+	y: number;
+	/** Undefined for the 2-argument form image[X,Y;texture] */
+	w?: number;
+	h?: number;
+	/** Unescaped texture name */
+	texture: string;
+	/** Optional 9-slice middle rect (formspec_version >= 6) */
+	middle?: string;
+}
+
+export interface AnimatedImageElement {
+	type: 'animated_image';
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	name: string;
+	/** Unescaped texture name */
+	texture: string;
+	frameCount: number;
+	frameDuration: number;
+	/** Optional 1-based starting frame */
+	frameStart?: number;
+	/** Optional 9-slice middle rect (formspec_version >= 6) */
+	middle?: string;
+}
+
+export interface BackgroundElement {
+	type: 'background' | 'background9';
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	/** Unescaped texture name */
+	texture: string;
+	/** Undefined when the 4th argument is omitted */
+	autoClip?: boolean;
+	/** Optional 9-slice middle rect */
+	middle?: string;
+}
+
+export interface ImageButtonElement {
+	type: ImageButtonType;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	/** Unescaped texture name */
+	texture: string;
+	name: string;
+	/** Unescaped label */
+	label: string;
+	/** Undefined when omitted (5-arg syntax) */
+	noclip?: boolean;
+	/** Undefined when omitted (5-arg syntax) */
+	drawBorder?: boolean;
+	/** Unescaped pressed texture name; undefined when 8th arg omitted */
+	pressedTexture?: string;
 }
 
 export interface ButtonElement {
@@ -343,6 +419,10 @@ export interface RawElement {
 
 export type Element =
 	| ButtonElement
+	| ImageButtonElement
+	| ImageElement
+	| AnimatedImageElement
+	| BackgroundElement
 	| LabelElement
 	| VertlabelElement
 	| BoxElement
@@ -411,6 +491,12 @@ const SUPPORTED = new Set([
 	'button_exit',
 	'button_url',
 	'button_url_exit',
+	'image',
+	'animated_image',
+	'background',
+	'background9',
+	'image_button',
+	'image_button_exit',
 	'label',
 	'vertlabel',
 	'box',
@@ -1144,6 +1230,148 @@ function parseDropdown(p: Parser, body: string): boolean {
 	return true;
 }
 
+function parseImage(p: Parser, body: string): boolean {
+	const args = p.args('image', body, 2, 4);
+	if (!args) return false;
+	const pos = p.vec2('image', 'position', args[0]);
+	if (!pos) return false;
+	let geom: Vec2 | null = null;
+	if (args.length >= 3) {
+		geom = p.vec2('image', 'size', args[1]);
+		if (!geom) return false;
+	}
+	if (!p.header.size)
+		p.report('warning', 'image: used without a size[] element');
+	const texture = unescapeString(args[args.length >= 3 ? 2 : 1]);
+	const el: ImageElement = {
+		type: 'image',
+		x: pos.x,
+		y: pos.y,
+		texture,
+	};
+	if (geom) {
+		el.w = geom.x;
+		el.h = geom.y;
+	}
+	if (args.length >= 4) {
+		el.middle = args[3];
+		if (args[3] && !parseMiddleRect(args[3]))
+			p.report(
+				'warning',
+				`image: invalid middle rect "${args[3]}", expected X, X,Y, or X1,Y1,X2,Y2`,
+			);
+	}
+	p.push(el);
+	return true;
+}
+
+function parseAnimatedImage(p: Parser, body: string): boolean {
+	const args = p.args('animated_image', body, 6, 8);
+	if (!args) return false;
+	const pos = p.vec2('animated_image', 'position', args[0]);
+	if (!pos) return false;
+	const geom = p.vec2('animated_image', 'size', args[1]);
+	if (!geom) return false;
+	if (!p.header.size)
+		p.report('warning', 'animated_image: used without a size[] element');
+	const el: AnimatedImageElement = {
+		type: 'animated_image',
+		x: pos.x,
+		y: pos.y,
+		w: geom.x,
+		h: geom.y,
+		name: args[2],
+		texture: unescapeString(args[3]),
+		frameCount: atoi(args[4]),
+		frameDuration: atoi(args[5]),
+	};
+	if (args.length >= 7 && args[6] !== '') el.frameStart = atoi(args[6]);
+	if (args.length >= 8) {
+		el.middle = args[7];
+		if (args[7] && !parseMiddleRect(args[7]))
+			p.report(
+				'warning',
+				`animated_image: invalid middle rect "${args[7]}", expected X, X,Y, or X1,Y1,X2,Y2`,
+			);
+	}
+	p.push(el);
+	return true;
+}
+
+function parseBackground(
+	p: Parser,
+	type: 'background' | 'background9',
+	body: string,
+): boolean {
+	const args = p.args(type, body, 3, 5);
+	if (!args) return false;
+	const pos = p.vec2(type, 'position', args[0]);
+	if (!pos) return false;
+	const geom = p.vec2(type, 'size', args[1]);
+	if (!geom) return false;
+	const autoClip = args.length >= 4 ? isYes(args[3]) : undefined;
+	if (!p.header.size && !autoClip)
+		p.report('warning', `${type}: used without a size[] element`);
+	const el: BackgroundElement = {
+		type,
+		x: pos.x,
+		y: pos.y,
+		w: geom.x,
+		h: geom.y,
+		texture: unescapeString(args[2]),
+	};
+	if (autoClip !== undefined) el.autoClip = autoClip;
+	if (args.length >= 5) {
+		el.middle = args[4];
+		if (args[4] && !parseMiddleRect(args[4]))
+			p.report(
+				'warning',
+				`${type}: invalid middle rect "${args[4]}", expected X, X,Y, or X1,Y1,X2,Y2`,
+			);
+	}
+	p.push(el);
+	return true;
+}
+
+function parseImageButton(
+	p: Parser,
+	type: ImageButtonType,
+	body: string,
+): boolean {
+	const args = p.args(type, body, 5, 8);
+	if (!args) return false;
+	if (args.length === 6) {
+		p.report(
+			'error',
+			`${type}: expected 5, 7, or 8 arguments separated by ';', got 6; skipped`,
+		);
+		return false;
+	}
+	const pos = p.vec2(type, 'position', args[0]);
+	if (!pos) return false;
+	const geom = p.vec2(type, 'size', args[1]);
+	if (!geom) return false;
+	if (!p.header.size)
+		p.report('warning', `${type}: used without a size[] element`);
+	const el: ImageButtonElement = {
+		type,
+		x: pos.x,
+		y: pos.y,
+		w: geom.x,
+		h: geom.y,
+		texture: unescapeString(args[2]),
+		name: args[3],
+		label: unescapeString(args[4]),
+	};
+	if (args.length >= 7) {
+		el.noclip = args[5] === '' ? false : isYes(args[5]);
+		el.drawBorder = args[6] === '' ? true : isYes(args[6]);
+	}
+	if (args.length >= 8) el.pressedTexture = unescapeString(args[7]);
+	p.push(el);
+	return true;
+}
+
 function parseBodyElement(p: Parser, text: string) {
 	if (!text) return;
 	if (versionOf(text) !== null) {
@@ -1165,6 +1393,11 @@ function parseBodyElement(p: Parser, text: string) {
 
 	let handled = false;
 	if (isButtonType(name)) handled = parseButton(p, name, body);
+	else if (isImageButtonType(name)) handled = parseImageButton(p, name, body);
+	else if (name === 'image') handled = parseImage(p, body);
+	else if (name === 'animated_image') handled = parseAnimatedImage(p, body);
+	else if (name === 'background' || name === 'background9')
+		handled = parseBackground(p, name, body);
 	else if (name === 'label') handled = parseLabel(p, body);
 	else if (name === 'vertlabel') handled = parseVertlabel(p, body);
 	else if (name === 'box') handled = parseBox(p, body);

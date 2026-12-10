@@ -10,7 +10,9 @@ import {
 	textDimension,
 } from './font';
 import {
+	type AnimatedImageElement,
 	type AreaTooltip,
+	type BackgroundElement,
 	type BoxElement,
 	type ButtonElement,
 	type CheckboxElement,
@@ -19,7 +21,10 @@ import {
 	type Element,
 	type FieldElement,
 	type Formspec,
+	type ImageButtonElement,
+	type ImageElement,
 	isButtonElement,
+	isImageButtonElement,
 	type LabelElement,
 	type ListElement,
 	type PwdfieldElement,
@@ -43,6 +48,12 @@ import {
 	TOOLTIP_TEXT,
 } from './skin';
 import { type Align, breakEditText, textOrigin, wrapText } from './text';
+import {
+	builtinTextureSize,
+	middleRectArea,
+	type PixelRect,
+	parseMiddleRect,
+} from './textures';
 import { atof, isYes } from './tokenize';
 
 const f = Math.fround;
@@ -70,6 +81,44 @@ export interface ButtonLayout {
 	element: ButtonElement;
 	rect: Rect;
 	clip: Rect;
+}
+
+export interface ImageButtonLayout {
+	kind: 'image_button';
+	element: ImageButtonElement;
+	rect: Rect;
+	clip: Rect;
+	drawBorder: boolean;
+}
+
+export interface ImageLayout {
+	kind: 'image';
+	element: ImageElement;
+	rect: Rect;
+	clip: Rect;
+	middle: PixelRect | null;
+}
+
+export interface AnimatedImageLayout {
+	kind: 'animated_image';
+	element: AnimatedImageElement;
+	rect: Rect;
+	clip: Rect;
+	frameCount: number;
+	frameDuration: number;
+	frameIndex: number;
+	middle: PixelRect | null;
+}
+
+export interface BackgroundLayout {
+	kind: 'background';
+	element: BackgroundElement;
+	rect: Rect;
+	clip: Rect;
+	/** GUIBackgroundImage draws with no clip rect, so 9-slice pieces can spill past rect */
+	drawClip: Rect;
+	autoClip: boolean;
+	middle: PixelRect | null;
 }
 
 /** One StaticText: the text is already broken into lines */
@@ -278,6 +327,10 @@ export interface ContainerLayout {
 
 export type ElementLayout =
 	| ButtonLayout
+	| ImageButtonLayout
+	| ImageLayout
+	| AnimatedImageLayout
+	| BackgroundLayout
 	| LabelLayout
 	| BoxLayout
 	| ListLayout
@@ -380,6 +433,151 @@ function layoutButton(
 		y2: form.y1 + y + h,
 	};
 	return { kind: 'button', element: el, rect, clip: intersect(rect, clip) };
+}
+
+function layoutImageButton(
+	el: ImageButtonElement,
+	imgsize: number,
+	form: Rect,
+	clip: Rect,
+	screenRect: Rect,
+): ImageButtonLayout {
+	const x = Math.trunc(f(f(el.x) * imgsize));
+	const y = Math.trunc(f(f(el.y) * imgsize));
+	const w = Math.trunc(f(f(el.w) * imgsize));
+	const h = Math.trunc(f(f(el.h) * imgsize));
+	const rect = {
+		x1: form.x1 + x,
+		y1: form.y1 + y,
+		x2: form.x1 + x + w,
+		y2: form.y1 + y + h,
+	};
+	return {
+		kind: 'image_button',
+		element: el,
+		rect,
+		clip: intersect(rect, el.noclip ? screenRect : clip),
+		drawBorder: el.drawBorder !== false,
+	};
+}
+
+function layoutImage(
+	el: ImageElement,
+	imgsize: number,
+	form: Rect,
+	clip: Rect,
+	textureSize?: (name: string) => { width: number; height: number } | null,
+): ImageLayout {
+	const x = Math.trunc(f(f(el.x) * imgsize));
+	const y = Math.trunc(f(f(el.y) * imgsize));
+	let w: number;
+	let h: number;
+	if (el.w !== undefined && el.h !== undefined) {
+		w = Math.trunc(f(f(el.w) * imgsize));
+		h = Math.trunc(f(f(el.h) * imgsize));
+	} else {
+		const dim = el.texture
+			? (textureSize?.(el.texture) ?? builtinTextureSize(el.texture))
+			: null;
+		w = dim?.width ?? 0;
+		h = dim?.height ?? 0;
+	}
+	const rect = {
+		x1: form.x1 + x,
+		y1: form.y1 + y,
+		x2: form.x1 + x + w,
+		y2: form.y1 + y + h,
+	};
+	const parsedMiddle = el.middle ? parseMiddleRect(el.middle) : null;
+	// parseImage enables 9-slice only when middle.getArea() > 0
+	const middle =
+		parsedMiddle && middleRectArea(parsedMiddle) > 0 ? parsedMiddle : null;
+	return {
+		kind: 'image',
+		element: el,
+		rect,
+		clip: intersect(rect, clip),
+		middle,
+	};
+}
+
+function layoutAnimatedImage(
+	el: AnimatedImageElement,
+	imgsize: number,
+	form: Rect,
+	clip: Rect,
+): AnimatedImageLayout {
+	const x = Math.trunc(f(f(el.x) * imgsize));
+	const y = Math.trunc(f(f(el.y) * imgsize));
+	const w = Math.trunc(f(f(el.w) * imgsize));
+	const h = Math.trunc(f(f(el.h) * imgsize));
+	const rect = {
+		x1: form.x1 + x,
+		y1: form.y1 + y,
+		x2: form.x1 + x + w,
+		y2: form.y1 + y + h,
+	};
+	const frameCount = Math.max(1, Math.trunc(el.frameCount));
+	const frameDuration = Math.max(0, Math.trunc(el.frameDuration));
+	const frameIndex = Math.min(
+		Math.max(0, (el.frameStart ?? 1) - 1),
+		frameCount - 1,
+	);
+	const parsedMiddle = el.middle ? parseMiddleRect(el.middle) : null;
+	const middle =
+		parsedMiddle && middleRectArea(parsedMiddle) !== 0 ? parsedMiddle : null;
+	return {
+		kind: 'animated_image',
+		element: el,
+		rect,
+		clip: intersect(rect, clip),
+		frameCount,
+		frameDuration,
+		frameIndex,
+		middle,
+	};
+}
+
+function layoutBackground(
+	el: BackgroundElement,
+	imgsize: number,
+	form: Rect,
+	formClip: Rect,
+	screenRect: Rect,
+): BackgroundLayout {
+	const x = Math.trunc(f(f(el.x) * imgsize));
+	const y = Math.trunc(f(f(el.y) * imgsize));
+	const autoClip = Boolean(el.autoClip);
+	let rect: Rect;
+	if (autoClip) {
+		rect = {
+			x1: formClip.x1 + x,
+			y1: formClip.y1 + y,
+			x2: formClip.x2 - x,
+			y2: formClip.y2 - y,
+		};
+	} else {
+		const w = Math.trunc(f(f(el.w) * imgsize));
+		const h = Math.trunc(f(f(el.h) * imgsize));
+		rect = {
+			x1: form.x1 + x,
+			y1: form.y1 + y,
+			x2: form.x1 + x + w,
+			y2: form.y1 + y + h,
+		};
+	}
+	const parsedMiddle = el.middle ? parseMiddleRect(el.middle) : null;
+	const middle =
+		parsedMiddle && middleRectArea(parsedMiddle) !== 0 ? parsedMiddle : null;
+	return {
+		kind: 'background',
+		element: el,
+		rect,
+		clip: intersect(rect, screenRect),
+		drawClip: screenRect,
+		autoClip,
+		middle,
+	};
 }
 
 /** A tooltip's own colours, or the defaults listcolors[] had set when it was parsed */
@@ -987,6 +1185,7 @@ function resolveInitialFocus(
 		}
 		if (targetName === null) continue;
 		if (isButtonElement(el) && el.name === targetName) focused = i;
+		else if (isImageButtonElement(el) && el.name === targetName) focused = i;
 		else if (el.type === 'field' && el.name !== '' && el.name === targetName)
 			focused = i;
 		else if (el.type === 'pwdfield' && el.name === targetName) focused = i;
@@ -1016,12 +1215,22 @@ function resolveInitialFocus(
 	}
 	// 4. last button
 	for (let i = laidOut.length - 1; i >= 0; i--) {
-		if (laidOut[i]?.kind === 'button') return i;
+		const k = laidOut[i]?.kind;
+		if (k === 'button' || k === 'image_button') return i;
 	}
-	// 5. first focusable (not statictext, not tabheader)
+	// 5. first focusable (not statictext, not tabheader, not click-through images)
 	for (let i = 0; i < laidOut.length; i++) {
 		const l = laidOut[i];
-		if (l && l.kind !== 'label' && l.kind !== 'tooltip') return i;
+		if (
+			l &&
+			l.kind !== 'label' &&
+			l.kind !== 'tooltip' &&
+			l.kind !== 'image' &&
+			l.kind !== 'animated_image' &&
+			l.kind !== 'background' &&
+			l.kind !== 'container'
+		)
+			return i;
 	}
 	return null;
 }
@@ -1029,6 +1238,7 @@ function resolveInitialFocus(
 /** legacySortElements priorities for formspec_version < 3 */
 function legacyPriority(el: Element): number {
 	if (el.type === 'box') return -2;
+	if (el.type === 'image') return 1;
 	if (el.type === 'list') return 3;
 	if (el.type === 'label') return 4;
 	return 0;
@@ -1118,6 +1328,8 @@ export interface LayoutOptions {
 	dropdownHoveredRow?: number | null;
 	/** Fullscreen bg from formspec_fullscreen_bg_opacity / _color */
 	fullscreenBg?: Color;
+	/** Pixel dimensions for unsized image[X,Y;texture] */
+	textureSize?: (name: string) => { width: number; height: number } | null;
 	measure?: MeasureChar;
 }
 
@@ -1536,6 +1748,20 @@ export function layoutFormspec(
 		const layoutOne = (el: Element, i: number): ElementLayout | null => {
 			if (isButtonElement(el))
 				return layoutButton(el, imgsize, form, clipNow());
+			if (isImageButtonElement(el))
+				return layoutImageButton(el, imgsize, form, clipNow(), screenRect);
+			if (el.type === 'image')
+				return layoutImage(
+					el,
+					imgsize,
+					form,
+					header.version < 3 ? screenRect : clipNow(),
+					options.textureSize,
+				);
+			if (el.type === 'animated_image')
+				return layoutAnimatedImage(el, imgsize, form, clipNow());
+			if (el.type === 'background' || el.type === 'background9')
+				return layoutBackground(el, imgsize, form, formClip, screenRect);
 			if (el.type === 'label')
 				return layoutLabel(el, imgsize, font, form, clipNow());
 			if (el.type === 'vertlabel')
@@ -1861,11 +2087,23 @@ export function layoutFormspec(
 	}
 
 	const drawOrder = fs.elements.map((_, i) => i);
+	// background[] / background9[] sit under background_parent, drawn before all other elements in every version
+	const isBg = (el: Element) =>
+		el.type === 'background' || el.type === 'background9';
 	if (header.version < 3) {
-		// Array.prototype.sort is stable, like std::stable_sort
-		drawOrder.sort(
-			(a, b) => legacyPriority(fs.elements[a]) - legacyPriority(fs.elements[b]),
-		);
+		drawOrder.sort((a, b) => {
+			const ea = fs.elements[a];
+			const eb = fs.elements[b];
+			const pa = isBg(ea) ? -10 : legacyPriority(ea);
+			const pb = isBg(eb) ? -10 : legacyPriority(eb);
+			return pa - pb;
+		});
+	} else {
+		drawOrder.sort((a, b) => {
+			const ba = isBg(fs.elements[a]) ? 0 : 1;
+			const bb = isBg(fs.elements[b]) ? 0 : 1;
+			return ba - bb;
+		});
 	}
 
 	const bg = bgcolorState(
@@ -1904,6 +2142,7 @@ export function elementAt(layout: Layout, x: number, y: number): number | null {
 		const el = layout.elements[i];
 		if (
 			(el?.kind === 'button' ||
+				el?.kind === 'image_button' ||
 				el?.kind === 'box' ||
 				el?.kind === 'field' ||
 				el?.kind === 'textarea' ||
@@ -2010,6 +2249,7 @@ export function tooltipAt(
 		const el = layout.elements[hovered];
 		if (
 			(el?.kind === 'button' ||
+				el?.kind === 'image_button' ||
 				el?.kind === 'field' ||
 				el?.kind === 'textarea' ||
 				el?.kind === 'textlist' ||
@@ -2089,6 +2329,10 @@ export function editBox(layout: Layout, i: number): Rect | null {
 	}
 	if (
 		el.kind === 'button' ||
+		el.kind === 'image_button' ||
+		el.kind === 'image' ||
+		el.kind === 'animated_image' ||
+		el.kind === 'background' ||
 		el.kind === 'box' ||
 		el.kind === 'list' ||
 		el.kind === 'field' ||
@@ -2236,6 +2480,26 @@ function unitSideCoord(
 
 	if (el.kind === 'checkbox') {
 		return side === 'w' ? origin.x : undefined;
+	}
+	if (el.kind === 'background' && el.autoClip) {
+		return undefined;
+	}
+	if (el.kind === 'image') {
+		if (el.element.w === undefined || el.element.h === undefined) {
+			if (side === 'w') return origin.x;
+			if (side === 'n') return origin.y;
+			return undefined;
+		}
+		switch (side) {
+			case 'w':
+				return origin.x;
+			case 'n':
+				return origin.y;
+			case 'e':
+				return origin.x + el.element.w;
+			case 's':
+				return origin.y + el.element.h;
+		}
 	}
 	if (el.kind === 'tabheader') {
 		switch (side) {

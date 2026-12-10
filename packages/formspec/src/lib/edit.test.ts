@@ -26,6 +26,7 @@ import {
 	moveElementEdit,
 	moveStepEdit,
 	positionRange,
+	referencedTextures,
 	resizeBox,
 	resizeFormSize,
 	resizeListGeom,
@@ -975,5 +976,42 @@ describe('field flags', () => {
 		expect(applyEdit(s, must(mergeEdits(s, edits)))).toBe(
 			'size[8,6]\nfield[1,1;3,1;f1;F;]\nfield_close_on_enter[f1;false]\nlabel[1,4;Hi]',
 		);
+	});
+});
+
+describe('referencedTextures and image tooltips', () => {
+	it('collects unique referenced texture strings in first-seen order', () => {
+		const src = [
+			'formspec_version[6]',
+			'size[8,6]',
+			'background[0,0;8,6;bg.png;true]',
+			'image[1,1;2,2;a.png]',
+			'image_button[1,3;2,1;b.png;ib;Go;false;true;b_pressed.png]',
+			'animated_image[4,1;1,1;an;a.png;4;200]',
+			'image[5,1;1,1;]',
+		].join('\n');
+		const { elements } = parseFormspec(src).formspec;
+		expect(referencedTextures(elements)).toEqual([
+			'bg.png',
+			'a.png',
+			'b.png',
+			'b_pressed.png',
+		]);
+	});
+
+	it('associates area tooltips with sized images and name tooltips with image_buttons', () => {
+		const src = [
+			'formspec_version[6]',
+			'size[8,6]',
+			'image[1,1;2,2;a.png]',
+			'image_button[4,1;2,1;b.png;ib;Go]',
+			'tooltip[1,1;2,2;Image tip]',
+			'tooltip[ib;Button tip]',
+		].join('\n');
+		const { elements } = parseFormspec(src).formspec;
+		const assoc = associatedTooltips(elements);
+		expect(assoc.byOwner.get(0)).toBe(2);
+		expect(assoc.byOwner.get(1)).toBe(3);
+		expect([...assoc.hidden].sort((a, b) => a - b)).toEqual([2, 3]);
 	});
 });

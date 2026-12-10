@@ -1,6 +1,12 @@
 import { parseColor } from './color';
 import { containerStructure, elementName } from './edit';
-import { type Diagnostic, isButtonElement, type ParseResult } from './parse';
+import {
+	type Diagnostic,
+	isButtonElement,
+	isImageButtonElement,
+	type ParseResult,
+} from './parse';
+import { hasTextureModifiers } from './textures';
 
 export type DiagnosticSeverity = 'error' | 'warning' | null;
 
@@ -16,6 +22,7 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 
 		if (
 			isButtonElement(el) ||
+			isImageButtonElement(el) ||
 			el.type === 'pwdfield' ||
 			el.type === 'textlist' ||
 			el.type === 'checkbox' ||
@@ -93,6 +100,36 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 					end: range.end,
 				});
 			}
+		} else if (el.type === 'animated_image') {
+			if (el.frameCount < 1) {
+				diagnostics.push({
+					level: 'warning',
+					message:
+						'animated_image: frame count must be at least 1 (clamped to 1)',
+					start: range.start,
+					end: range.end,
+				});
+			}
+			if (el.frameDuration < 0) {
+				diagnostics.push({
+					level: 'warning',
+					message: 'animated_image: frame duration is negative',
+					start: range.start,
+					end: range.end,
+				});
+			}
+			const maxFrame = Math.max(1, el.frameCount);
+			if (
+				el.frameStart !== undefined &&
+				(el.frameStart < 1 || el.frameStart > maxFrame)
+			) {
+				diagnostics.push({
+					level: 'warning',
+					message: `animated_image: frame start ${el.frameStart} is outside 1..${maxFrame}`,
+					start: range.start,
+					end: range.end,
+				});
+			}
 		} else if (el.type === 'textarea' && !el.name && !el.label && !el.default) {
 			diagnostics.push({
 				level: 'warning',
@@ -112,6 +149,38 @@ export function validateFormspec(result: ParseResult): Diagnostic[] {
 			diagnostics.push({
 				level: 'error',
 				message: 'tooltip: element name is empty',
+				start: range.start,
+				end: range.end,
+			});
+		}
+
+		if (
+			(el.type === 'image' || el.type === 'animated_image') &&
+			el.middle &&
+			result.formspec.header.version < 6
+		) {
+			diagnostics.push({
+				level: 'warning',
+				message: `${el.type}: 9-slice middle requires formspec_version 6 or later`,
+				start: range.start,
+				end: range.end,
+			});
+		}
+
+		if (
+			(el.type === 'image' ||
+				el.type === 'animated_image' ||
+				el.type === 'background' ||
+				el.type === 'background9' ||
+				isImageButtonElement(el)) &&
+			(hasTextureModifiers(el.texture) ||
+				(isImageButtonElement(el) &&
+					el.pressedTexture !== undefined &&
+					hasTextureModifiers(el.pressedTexture)))
+		) {
+			diagnostics.push({
+				level: 'info',
+				message: `${el.type}: texture modifiers (^...) are not rendered in the preview yet`,
 				start: range.start,
 				end: range.end,
 			});

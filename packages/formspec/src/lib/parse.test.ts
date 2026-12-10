@@ -711,3 +711,61 @@ describe('dropdown', () => {
 		expect(r2.diagnostics[0]?.level).toBe('error');
 	});
 });
+
+describe('image elements', () => {
+	it('parses and round-trips image[], animated_image[], background[], background9[], image_button[], and image_button_exit[]', () => {
+		const cases = [
+			'image[0.5,0.5;test.png]',
+			'image[0.5,0.5;2,2;node.png]',
+			'image[4.5,0.5;4,2;panel.png;16,0,-16,-16]',
+			'animated_image[0.5,3;1,1;anim;frames.png;4;250]',
+			'animated_image[0.5,3;1,1;anim;frames.png;4;250;2]',
+			'animated_image[0.5,3;1,1;anim;frames.png;4;250;2;4,6]',
+			'background[0,0;12,8;bg.png]',
+			'background[0,0;12,8;bg.png;true]',
+			'background9[0,0;12,8;bg9.png;true;4,6]',
+			'image_button[5,3;3,1;btn.png;ib1;Image button]',
+			'image_button[8.5,3;3,1;btn.png;ib2;No border;false;false]',
+			'image_button[8.5,3;3,1;btn.png;ib3;Pressed;true;false;btn_p.png]',
+			'image_button_exit[1,1;2,1;exit.png;ex;Quit]',
+		];
+		for (const line of cases) {
+			const src = `formspec_version[6]\nsize[12,8]\n${line}`;
+			const { formspec, diagnostics } = parseFormspec(src);
+			expect(diagnostics).toEqual([]);
+			expect(serializeFormspec(formspec)).toBe(src);
+		}
+	});
+
+	it('rejects 6-argument image_button and warns on invalid middle rects', () => {
+		const r6 = parseFormspec(
+			'formspec_version[6]size[8,6]image_button[1,1;2,1;a.png;b;B;true]',
+		);
+		expect(r6.formspec.elements[0].type).toBe('raw');
+		expect(r6.diagnostics[0]?.level).toBe('error');
+
+		const rMid = parseFormspec(
+			'formspec_version[6]size[8,6]background9[0,0;8,6;bg.png;true;1,2,3]',
+		);
+		expect(rMid.formspec.elements[0].type).toBe('background9');
+		expect(rMid.diagnostics[0]?.level).toBe('warning');
+	});
+
+	it('treats empty drawborder as true and empty noclip as false on image_button', () => {
+		const { formspec } = parseFormspec(
+			'formspec_version[6]size[8,6]image_button[1,1;2,1;a.png;b;B;;]',
+		);
+		expect(formspec.elements[0]).toEqual({
+			type: 'image_button',
+			x: 1,
+			y: 1,
+			w: 2,
+			h: 1,
+			texture: 'a.png',
+			name: 'b',
+			label: 'B',
+			noclip: false,
+			drawBorder: true,
+		});
+	});
+});

@@ -7,12 +7,14 @@ import CircleExclamationPoint from '@lucide/astro/icons/circle-exclamation-point
 import Code from '@lucide/astro/icons/code';
 import FolderOpen from '@lucide/astro/icons/folder-open';
 import Group from '@lucide/astro/icons/group';
+import ImageIcon from '@lucide/astro/icons/image';
 import Monitor from '@lucide/astro/icons/monitor';
 import Plus from '@lucide/astro/icons/plus';
 import RotateCcw from '@lucide/astro/icons/rotate-ccw';
 import Save from '@lucide/astro/icons/save';
 import TriangleExclamationPoint from '@lucide/astro/icons/triangle-exclamation-point';
 import Ungroup from '@lucide/astro/icons/ungroup';
+import Upload from '@lucide/astro/icons/upload';
 import X from '@lucide/astro/icons/x';
 import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
 import ToolLayout from '@workbench/ui/ToolLayout.astro';
@@ -29,6 +31,7 @@ import {
 const mobileTabs = [
 	{ id: 'form', label: 'Form', icon: AppWindow },
 	{ id: 'window', label: 'Window', icon: Monitor },
+	{ id: 'images', label: 'Images', icon: ImageIcon },
 	{ id: 'elements', label: 'Elements', icon: Boxes },
 	{ id: 'source', label: 'Source', icon: Code },
 ];
@@ -60,7 +63,7 @@ const vecHeaders = [
 	subtitle="Preview formspecs as the Luanti client draws them."
 	breadcrumbs={[{ label: 'Formspecs', href: '/formspec' }, { label: 'Editor' }]}
 	mobileTabs={mobileTabs}
-	leftTitle="Form and window"
+	leftTitle="Form, window and images"
 	rightTitle="Elements and source"
 	helpTitle="Formspec Preview Help"
 >
@@ -137,14 +140,17 @@ const vecHeaders = [
 			<p class="text-base-content/75">
 				<code>size</code>, <code>position</code>, <code>anchor</code>, <code>padding</code>, <code>bgcolor</code>,
 				<code>button</code>, <code>button_exit</code>, <code>button_url</code>, <code>button_url_exit</code>,
+				<code>image_button</code>, <code>image_button_exit</code>, <code>image</code>, <code>animated_image</code>,
+				<code>background</code>, <code>background9</code>,
 				<code>label</code>, <code>vertlabel</code>, <code>box</code>, <code>list</code>, <code>field</code>,
 				<code>pwdfield</code>, <code>textarea</code>, <code>textlist</code>, <code>checkbox</code>,
 				<code>scrollbar</code>, <code>scrollbaroptions</code>, <code>tabheader</code>, <code>dropdown</code>, <code>set_focus</code>, <code>tooltip</code>,
 				<code>allow_close</code>, <code>field_close_on_enter</code>, <code>field_enter_after_edit</code>, <code>listring</code>,
 				<code>listcolors</code>,
 				<code>container</code> and <code>scroll_container</code>. Other elements
-				are listed under the source as not shown yet. Before formspec_version 3 the engine draws boxes behind buttons
-				and labels after everything else.
+				are listed under the source as not shown yet. Before formspec_version 3 the engine draws boxes behind buttons,
+				images over buttons, and labels after everything else. Use the Images tab to upload preview textures in memory
+				or pick from the built-in preview images.
 			</p>
 		</div>
 		<div>
@@ -176,14 +182,17 @@ const vecHeaders = [
 		</div>
 	</div>
 
-	<!-- Left Panel: Form and Window -->
+	<!-- Left Panel: Form, Window and Images -->
 	<div slot="left-panel" class="flex min-w-0 flex-col gap-3">
-		<div role="tablist" class="tabs tabs-box hidden lg:grid lg:grid-cols-2">
-			<button type="button" role="tab" class="tab tab-active gap-2" data-panel="form" aria-selected="true">
-				<AppWindow size={16} aria-hidden="true" /> Form
+		<div role="tablist" class="tabs tabs-box hidden lg:grid lg:grid-cols-3">
+			<button type="button" role="tab" class="tab tab-active gap-1.5" data-panel="form" aria-selected="true">
+				<AppWindow size={15} aria-hidden="true" /> Form
 			</button>
-			<button type="button" role="tab" class="tab gap-2" data-panel="window" aria-selected="false">
-				<Monitor size={16} aria-hidden="true" /> Window
+			<button type="button" role="tab" class="tab gap-1.5" data-panel="window" aria-selected="false">
+				<Monitor size={15} aria-hidden="true" /> Window
+			</button>
+			<button type="button" role="tab" class="tab gap-1.5" data-panel="images" aria-selected="false">
+				<ImageIcon size={15} aria-hidden="true" /> Images
 			</button>
 		</div>
 
@@ -444,6 +453,93 @@ const vecHeaders = [
 				</fieldset>
 			</section>
 		</form>
+
+		<!-- Images --------------------------------------------------------------------->
+		<section id="images-panel" data-sheet-section="images" class="hidden flex-col gap-3">
+			<input id="texture-upload-input" type="file" accept="image/*" multiple class="hidden" />
+			<input id="texture-bind-input" type="file" accept="image/*" class="hidden" />
+			<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+				<legend class="fieldset-legend">Uploaded images</legend>
+				<div
+					id="texture-dropzone"
+					class="border-base-300 bg-base-100 hover:border-primary/60 rounded-field flex cursor-pointer flex-col items-center gap-1.5 border border-dashed px-3 py-4 text-center transition"
+					role="button"
+					tabindex="0"
+				>
+					<Upload size={18} aria-hidden="true" class="opacity-70" />
+					<span class="text-xs font-medium">Upload or drop images here</span>
+					<span class="text-base-content/60 text-xs">In memory for preview only; not saved in project files.</span>
+				</div>
+				<ul id="uploaded-textures-list" class="mt-2 flex flex-col gap-1.5 empty:hidden"></ul>
+				<button type="button" id="clear-textures" class="btn btn-xs btn-ghost mt-1 hidden self-end">
+					Clear uploaded
+				</button>
+			</fieldset>
+
+			<fieldset id="referenced-textures-section" class="fieldset bg-base-200 rounded-box hidden p-3.5">
+				<legend class="fieldset-legend">Used in formspec</legend>
+				<ul id="referenced-textures-list" class="flex flex-col gap-1.5"></ul>
+			</fieldset>
+
+			<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+				<legend class="fieldset-legend">Built-in preview images</legend>
+				<p class="text-base-content/60 mb-1 text-xs">
+					Available without uploading. Click any image to copy its texture name.
+				</p>
+				<div id="builtin-textures-grid" class="grid grid-cols-2 gap-1.5"></div>
+			</fieldset>
+
+			<template id="uploaded-texture-tpl">
+				<li class="bg-base-100 border-base-300 rounded-field flex items-center gap-2 border p-1.5">
+					<img data-tex-thumb alt="" class="tex-thumb size-8 shrink-0 rounded-xs object-contain" />
+					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<input
+							data-tex-name
+							type="text"
+							spellcheck="false"
+							aria-label="Texture name"
+							class="input input-xs w-full font-mono"
+						/>
+						<span data-tex-size class="text-base-content/60 font-mono text-[11px]"></span>
+					</div>
+					<button
+						type="button"
+						data-tex-remove
+						class="btn btn-xs btn-square btn-ghost shrink-0"
+						title="Remove image"
+						aria-label="Remove image"
+					>
+						<X size={14} aria-hidden="true" />
+					</button>
+				</li>
+			</template>
+
+			<template id="ref-texture-tpl">
+				<li class="bg-base-100 border-base-300 rounded-field flex items-center gap-2 border p-1.5">
+					<img data-ref-thumb alt="" class="tex-thumb size-7 shrink-0 rounded-xs object-contain" />
+					<div class="flex min-w-0 flex-1 flex-col">
+						<span data-ref-name class="truncate font-mono text-xs"></span>
+						<span data-ref-status class="text-base-content/60 text-[11px]"></span>
+					</div>
+					<button type="button" data-ref-upload class="btn btn-xs btn-outline shrink-0">Upload</button>
+				</li>
+			</template>
+
+			<template id="builtin-texture-tpl">
+				<button
+					type="button"
+					class="bg-base-100 border-base-300 hover:border-primary rounded-field flex items-center gap-2 border p-1.5 text-left transition"
+					title="Click to copy texture name"
+				>
+					<img data-bi-thumb alt="" class="tex-thumb size-8 shrink-0 rounded-xs object-contain" />
+					<div class="flex min-w-0 flex-1 flex-col">
+						<span data-bi-name class="truncate font-mono text-[11px]"></span>
+						<span data-bi-meta class="text-base-content/60 text-[11px]"></span>
+					</div>
+				</button>
+			</template>
+		</section>
+		<datalist id="texture-names"></datalist>
 	</div>
 
 	<!-- Right Panel: Elements and Source -->
@@ -627,6 +723,216 @@ const vecHeaders = [
 								type="text"
 								spellcheck="false"
 								placeholder="https://example.com"
+								class="input input-sm font-mono"
+							/>
+						</label>
+					</div>
+
+					<div id="props-image-button" class="hidden flex-col gap-2">
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Type</span>
+							<select name="ibType" class="select select-sm font-mono">
+								<option value="image_button">image_button</option>
+								<option value="image_button_exit">image_button_exit</option>
+							</select>
+						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="ibX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="ibY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">W</span>
+								<input name="ibW" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">H</span>
+								<input name="ibH" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Texture</span>
+							<input name="ibTex" type="text" list="texture-names" spellcheck="false" class="input input-sm font-mono" />
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Name</span>
+							<input name="ibName" type="text" spellcheck="false" class="input input-sm font-mono" />
+							<span id="props-ib-name-conflict" class="text-warning hidden text-xs">
+								Another element also uses this name.
+							</span>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Label</span>
+							<input name="ibLabel" type="text" class="input input-sm" />
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Pressed texture</span>
+							<input
+								name="ibPressedTex"
+								type="text"
+								list="texture-names"
+								spellcheck="false"
+								placeholder="none"
+								class="input input-sm font-mono"
+							/>
+						</label>
+						<label class="label mt-1 cursor-pointer gap-2 text-xs">
+							<input name="ibNoclip" type="checkbox" class="checkbox checkbox-xs" />
+							No clip (can extend past form)
+						</label>
+						<label class="label cursor-pointer gap-2 text-xs">
+							<input name="ibDrawBorder" type="checkbox" class="checkbox checkbox-xs" />
+							Draw border
+						</label>
+					</div>
+
+					<div id="props-image" class="hidden flex-col gap-2">
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="imgX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="imgY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">W</span>
+								<input name="imgW" type="number" min="0" step="any" placeholder="image px" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">H</span>
+								<input name="imgH" type="number" min="0" step="any" placeholder="image px" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Texture</span>
+							<input name="imgTex" type="text" list="texture-names" spellcheck="false" class="input input-sm font-mono" />
+						</label>
+						<label id="props-img-middle" class="flex flex-col gap-1">
+							<span class="label text-xs">9-slice middle (optional)</span>
+							<input
+								name="imgMiddle"
+								type="text"
+								spellcheck="false"
+								placeholder="e.g. 8 or 4,6 or 16,0,-16,-16"
+								class="input input-sm font-mono"
+							/>
+						</label>
+					</div>
+
+					<div id="props-animated-image" class="hidden flex-col gap-2">
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="animX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="animY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">W</span>
+								<input name="animW" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">H</span>
+								<input name="animH" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Name</span>
+							<input name="animName" type="text" spellcheck="false" class="input input-sm font-mono" />
+							<span id="props-anim-name-conflict" class="text-warning hidden text-xs">
+								Another element also uses this name.
+							</span>
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Texture (vertical strip)</span>
+							<input name="animTex" type="text" list="texture-names" spellcheck="false" class="input input-sm font-mono" />
+						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Frames</span>
+								<input name="animFrames" type="number" min="1" step="1" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Duration (ms)</span>
+								<input name="animDuration" type="number" min="0" step="1" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Starting frame (1-based)</span>
+							<input name="animStart" type="number" min="1" step="1" placeholder="1" class="input input-sm" />
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">9-slice middle (optional)</span>
+							<input
+								name="animMiddle"
+								type="text"
+								spellcheck="false"
+								placeholder="e.g. 8 or 4,6"
+								class="input input-sm font-mono"
+							/>
+						</label>
+						<span class="text-base-content/60 text-xs">
+							Animates when Edit is off (with Duration &gt; 0).
+						</span>
+					</div>
+
+					<div id="props-background" class="hidden flex-col gap-2">
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Type</span>
+							<select name="bgType" class="select select-sm font-mono">
+								<option value="background">background</option>
+								<option value="background9">background9</option>
+							</select>
+						</label>
+						<div class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">X</span>
+								<input name="bgX" type="number" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">Y</span>
+								<input name="bgY" type="number" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<div id="props-bg-size" class="grid grid-cols-2 gap-2">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">W</span>
+								<input name="bgW" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs">H</span>
+								<input name="bgH" type="number" min="0" step="any" class="input input-sm" />
+							</label>
+						</div>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Texture</span>
+							<input name="bgTex" type="text" list="texture-names" spellcheck="false" class="input input-sm font-mono" />
+						</label>
+						<label class="label mt-1 cursor-pointer gap-2 text-xs">
+							<input name="bgAutoClip" type="checkbox" class="checkbox checkbox-xs" />
+							Auto-clip to form (X, Y act as offset)
+						</label>
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">9-slice middle (optional)</span>
+							<input
+								name="bgMiddle"
+								type="text"
+								spellcheck="false"
+								placeholder="e.g. 8 or 4,6 or 16,0,-16,-16"
 								class="input input-sm font-mono"
 							/>
 						</label>
@@ -1224,7 +1530,7 @@ const vecHeaders = [
 						</div>
 					</div>
 					<p id="props-el-tooltip-note" class="text-base-content/60 border-base-300 mt-1 hidden border-t pt-2 text-xs">
-						Use a standalone area <code>tooltip[]</code> for unsized labels.
+						Use a standalone area <code>tooltip[]</code> for unsized elements.
 					</p>
 				</form>
 			</fieldset>
@@ -1420,6 +1726,12 @@ const vecHeaders = [
 	.code-backdrop .hl {
 		background: color-mix(in oklab, var(--color-primary) 22%, transparent);
 	}
+	.tex-thumb {
+		image-rendering: pixelated;
+		background:
+			repeating-conic-gradient(color-mix(in oklab, var(--color-base-content) 10%, transparent) 0% 25%, transparent 0% 50%)
+			50% / 8px 8px;
+	}
 </style>
 
 <script>
@@ -1460,6 +1772,7 @@ const vecHeaders = [
 		moveStepEdit,
 		positionArg,
 		positionRange,
+		referencedTextures,
 		type ResizeSide,
 		resizeBox,
 		resizeFormSize,
@@ -1493,19 +1806,25 @@ const vecHeaders = [
 		tooltipAt,
 	} from './lib/layout';
 	import {
+		type AnimatedImageElement,
+		type BackgroundElement,
 		type BgcolorElement,
 		type Diagnostic,
 		type Element as FormspecElement,
 		type Formspec,
 		type HeaderKey,
+		type ImageButtonElement,
+		type ImageElement,
 		isButtonElement,
-		type ListcolorsElement,
 		isButtonType,
+		isImageButtonElement,
+		isImageButtonType,
 		isUrlButtonType,
+		type ListcolorsElement,
 		type ParseResult,
 		parseFormspec,
-		type TextlistElement,
 		type ScrollSpec,
+		type TextlistElement,
 		type TooltipElement,
 	} from './lib/parse';
 	import {
@@ -1525,7 +1844,16 @@ const vecHeaders = [
 		type WindowNumberField,
 		windowNumber,
 	} from './lib/project';
-	import { type CheckboxImages, FONT_FAMILY, renderFormspec } from './lib/render';
+	import { type CheckboxImages, FONT_FAMILY, renderFormspec, type TextureSource } from './lib/render';
+	import {
+		BUILTIN_TEXTURES,
+		generateBuiltinImage,
+		generatePlaceholderImage,
+		hasTextureModifiers,
+		isBuiltinTexture,
+		type RawImage,
+		stripTextureModifiers,
+	} from './lib/textures';
 	import { type ArrowVisibility, clampScroll, type ScrollbarLayout, scrollbarPartAt, scrollPosAtMouse } from './lib/scrollbar';
 	import {
 		effectiveRules,
@@ -1587,6 +1915,13 @@ const vecHeaders = [
 	const propsButton = $('#props-button');
 	const propsBtnNameConflict = $('#props-btn-name-conflict');
 	const propsBtnUrl = $('#props-btn-url');
+	const propsImageButton = $('#props-image-button');
+	const propsIbNameConflict = $('#props-ib-name-conflict');
+	const propsImage = $('#props-image');
+	const propsImgMiddle = $('#props-img-middle');
+	const propsAnimatedImage = $('#props-animated-image');
+	const propsAnimNameConflict = $('#props-anim-name-conflict');
+	const propsBackground = $('#props-background');
 	const propsLabel = $('#props-label');
 	const propsLblArea = $('#props-lbl-area');
 	const propsBox = $('#props-box');
@@ -1698,7 +2033,7 @@ const vecHeaders = [
 
 	// ---- panel tabs --------------------------------------------------------------
 
-	type Panel = 'form' | 'window';
+	type Panel = 'form' | 'window' | 'images';
 	type RightPanel = 'elements' | 'source';
 
 	function setPanel(panel: Panel, syncMobile = true) {
@@ -1710,6 +2045,7 @@ const vecHeaders = [
 		for (const [id, p] of [
 			['#form-panel', 'form'],
 			['#window-panel', 'window'],
+			['#images-panel', 'images'],
 		] as const) {
 			$(id).classList.toggle('hidden', panel !== p);
 			$(id).classList.toggle('flex', panel === p);
@@ -1741,9 +2077,352 @@ const vecHeaders = [
 
 	workspaceEl?.addEventListener('tool:tab-change', ((e: CustomEvent<{ tab: string }>) => {
 		const tab = e.detail?.tab;
-		if (tab === 'form' || tab === 'window') setPanel(tab, false);
+		if (tab === 'form' || tab === 'window' || tab === 'images') setPanel(tab, false);
 		else if (tab === 'elements' || tab === 'source') setRightPanel(tab, false);
 	}) as EventListener);
+
+	// ---- textures (in-memory uploads + built-in + placeholders) ------------------
+
+	interface UploadedTexture {
+		id: number;
+		name: string;
+		img: HTMLImageElement;
+		thumbUrl: string;
+		width: number;
+		height: number;
+	}
+
+	const textureUploadInput = $<HTMLInputElement>('#texture-upload-input');
+	const textureBindInput = $<HTMLInputElement>('#texture-bind-input');
+	const textureDropzone = $('#texture-dropzone');
+	const uploadedTexturesList = $<HTMLUListElement>('#uploaded-textures-list');
+	const clearTexturesBtn = $<HTMLButtonElement>('#clear-textures');
+	const referencedTexturesSection = $('#referenced-textures-section');
+	const referencedTexturesList = $<HTMLUListElement>('#referenced-textures-list');
+	const builtinTexturesGrid = $('#builtin-textures-grid');
+	const uploadedTextureTpl = $<HTMLTemplateElement>('#uploaded-texture-tpl');
+	const refTextureTpl = $<HTMLTemplateElement>('#ref-texture-tpl');
+	const builtinTextureTpl = $<HTMLTemplateElement>('#builtin-texture-tpl');
+	const textureNamesDatalist = $<HTMLDataListElement>('#texture-names');
+
+	let nextTextureId = 1;
+	let pendingBindName: string | null = null;
+	const uploadedTextures: UploadedTexture[] = [];
+	const builtinCanvases = new Map<string, HTMLCanvasElement>();
+	const builtinThumbUrls = new Map<string, string>();
+	const placeholderCanvases = new Map<string, HTMLCanvasElement>();
+	const placeholderThumbUrls = new Map<string, string>();
+	let missingTextureOrder = new Map<string, number>();
+
+	function rawImageToCanvas(raw: RawImage): HTMLCanvasElement {
+		const c = document.createElement('canvas');
+		c.width = raw.width;
+		c.height = raw.height;
+		const cctx = c.getContext('2d');
+		if (cctx) {
+			cctx.putImageData(new ImageData(new Uint8ClampedArray(raw.rgba), raw.width, raw.height), 0, 0);
+		}
+		return c;
+	}
+
+	for (const spec of BUILTIN_TEXTURES) {
+		const raw = generateBuiltinImage(spec.name);
+		if (!raw) continue;
+		const c = rawImageToCanvas(raw);
+		builtinCanvases.set(spec.name, c);
+		builtinThumbUrls.set(spec.name, c.toDataURL('image/png'));
+	}
+
+	function findUploaded(name: string): UploadedTexture | undefined {
+		for (let i = uploadedTextures.length - 1; i >= 0; i--) {
+			if (uploadedTextures[i].name === name) return uploadedTextures[i];
+		}
+		return undefined;
+	}
+
+	function textureMatchKind(name: string): 'uploaded' | 'builtin' | 'placeholder' {
+		if (findUploaded(name)) return 'uploaded';
+		if (isBuiltinTexture(name)) return 'builtin';
+		if (hasTextureModifiers(name)) {
+			const base = stripTextureModifiers(name);
+			if (findUploaded(base)) return 'uploaded';
+			if (isBuiltinTexture(base)) return 'builtin';
+		}
+		return 'placeholder';
+	}
+
+	function placeholderCanvasFor(name: string, frameCount = 1): HTMLCanvasElement {
+		const idx = missingTextureOrder.get(name) ?? 0;
+		const key = `${name}\x00${idx}\x00${frameCount}`;
+		let c = placeholderCanvases.get(key);
+		if (!c) {
+			c = rawImageToCanvas(generatePlaceholderImage(name, idx, frameCount));
+			placeholderCanvases.set(key, c);
+		}
+		return c;
+	}
+
+	function resolveTexture(name: string, frameCount = 1): TextureSource | null {
+		if (!name) return null;
+		const exact = findUploaded(name);
+		if (exact) return exact.img;
+		const builtin = builtinCanvases.get(name);
+		if (builtin) return builtin;
+		if (hasTextureModifiers(name)) {
+			const base = stripTextureModifiers(name);
+			const baseUp = findUploaded(base);
+			if (baseUp) return baseUp.img;
+			const baseBuiltin = builtinCanvases.get(base);
+			if (baseBuiltin) return baseBuiltin;
+		}
+		return placeholderCanvasFor(name, frameCount);
+	}
+
+	function resolveTextureSize(name: string): { width: number; height: number } | null {
+		const tex = resolveTexture(name);
+		return tex ? { width: tex.width, height: tex.height } : null;
+	}
+
+	function thumbUrlFor(name: string): string {
+		const exact = findUploaded(name);
+		if (exact) return exact.thumbUrl;
+		const builtin = builtinThumbUrls.get(name);
+		if (builtin) return builtin;
+		if (hasTextureModifiers(name)) {
+			const base = stripTextureModifiers(name);
+			const baseUp = findUploaded(base);
+			if (baseUp) return baseUp.thumbUrl;
+			const baseBuiltin = builtinThumbUrls.get(base);
+			if (baseBuiltin) return baseBuiltin;
+		}
+		const idx = missingTextureOrder.get(name) ?? 0;
+		const key = `${name}\x00${idx}\x001`;
+		let url = placeholderThumbUrls.get(key);
+		if (!url) {
+			url = placeholderCanvasFor(name, 1).toDataURL('image/png');
+			placeholderThumbUrls.set(key, url);
+		}
+		return url;
+	}
+
+	function syncTextureDatalist() {
+		const names: string[] = [];
+		const seen = new Set<string>();
+		for (const u of uploadedTextures) {
+			if (!u.name || seen.has(u.name)) continue;
+			seen.add(u.name);
+			names.push(u.name);
+		}
+		for (const b of BUILTIN_TEXTURES) {
+			if (seen.has(b.name)) continue;
+			seen.add(b.name);
+			names.push(b.name);
+		}
+		textureNamesDatalist.replaceChildren(
+			...names.map((n) => {
+				const opt = document.createElement('option');
+				opt.value = n;
+				return opt;
+			}),
+		);
+	}
+
+	function renderUploadedTextures() {
+		clearTexturesBtn.classList.toggle('hidden', uploadedTextures.length === 0);
+		uploadedTexturesList.replaceChildren(
+			...uploadedTextures.map((entry) => {
+				const li = uploadedTextureTpl.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+				const thumb = li.querySelector<HTMLImageElement>('[data-tex-thumb]')!;
+				const input = li.querySelector<HTMLInputElement>('[data-tex-name]')!;
+				const size = li.querySelector<HTMLElement>('[data-tex-size]')!;
+				const remove = li.querySelector<HTMLButtonElement>('[data-tex-remove]')!;
+				thumb.src = entry.thumbUrl;
+				input.value = entry.name;
+				size.textContent = `${entry.width}x${entry.height} px`;
+				const commitRename = () => {
+					const next = input.value.trim();
+					if (!next || next === entry.name) {
+						input.value = entry.name;
+						return;
+					}
+					entry.name = next;
+					texturesChanged();
+				};
+				input.addEventListener('change', commitRename);
+				input.addEventListener('keydown', (e) => {
+					if (e.key === 'Enter') {
+						e.preventDefault();
+						commitRename();
+					}
+				});
+				remove.addEventListener('click', () => {
+					const idx = uploadedTextures.findIndex((u) => u.id === entry.id);
+					if (idx !== -1) {
+						URL.revokeObjectURL(uploadedTextures[idx].thumbUrl);
+						uploadedTextures.splice(idx, 1);
+						texturesChanged();
+					}
+				});
+				return li;
+			}),
+		);
+	}
+
+	function renderReferencedTextures() {
+		const refs = parsed ? referencedTextures(parsed.formspec.elements) : [];
+		missingTextureOrder = new Map();
+		let missingNum = 1;
+		for (const name of refs) {
+			if (textureMatchKind(name) === 'placeholder') {
+				missingTextureOrder.set(name, missingNum++);
+			}
+		}
+		referencedTexturesSection.classList.toggle('hidden', refs.length === 0);
+		if (refs.length === 0) {
+			referencedTexturesList.replaceChildren();
+			return;
+		}
+		referencedTexturesList.replaceChildren(
+			...refs.map((name) => {
+				const li = refTextureTpl.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+				const thumb = li.querySelector<HTMLImageElement>('[data-ref-thumb]')!;
+				const nameEl = li.querySelector<HTMLElement>('[data-ref-name]')!;
+				const statusEl = li.querySelector<HTMLElement>('[data-ref-status]')!;
+				const btn = li.querySelector<HTMLButtonElement>('[data-ref-upload]')!;
+				const kind = textureMatchKind(name);
+				thumb.src = thumbUrlFor(name);
+				nameEl.textContent = name;
+				nameEl.title = name;
+				statusEl.textContent =
+					kind === 'uploaded'
+						? 'uploaded'
+						: kind === 'builtin'
+							? 'built-in preview'
+							: `placeholder #${missingTextureOrder.get(name) ?? '?'}`;
+				btn.textContent = kind === 'uploaded' ? 'Replace' : 'Upload';
+				btn.addEventListener('click', () => {
+					pendingBindName = name;
+					textureBindInput.value = '';
+					textureBindInput.click();
+				});
+				return li;
+			}),
+		);
+	}
+
+	function renderBuiltinTextures() {
+		builtinTexturesGrid.replaceChildren(
+			...BUILTIN_TEXTURES.map((spec) => {
+				const btn = builtinTextureTpl.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+				const thumb = btn.querySelector<HTMLImageElement>('[data-bi-thumb]')!;
+				const nameEl = btn.querySelector<HTMLElement>('[data-bi-name]')!;
+				const metaEl = btn.querySelector<HTMLElement>('[data-bi-meta]')!;
+				thumb.src = builtinThumbUrls.get(spec.name) ?? '';
+				nameEl.textContent = spec.name;
+				const meta = spec.middleHint
+					? `${spec.width}x${spec.height}, mid ${spec.middleHint}`
+					: spec.frames
+						? `${spec.width}x${spec.height}, ${spec.frames}f`
+						: `${spec.width}x${spec.height}`;
+				metaEl.textContent = meta;
+				btn.addEventListener('click', () => {
+					navigator.clipboard?.writeText(spec.name).catch(() => {});
+					const prev = metaEl.textContent;
+					metaEl.textContent = 'Copied!';
+					window.setTimeout(() => {
+						metaEl.textContent = prev;
+					}, 900);
+				});
+				return btn;
+			}),
+		);
+	}
+
+	function texturesChanged() {
+		placeholderCanvases.clear();
+		placeholderThumbUrls.clear();
+		syncTextureDatalist();
+		renderUploadedTextures();
+		renderReferencedTextures();
+		if (parsed) relayout();
+	}
+
+	function loadTextureFile(file: File, targetName?: string) {
+		const url = URL.createObjectURL(file);
+		const img = new Image();
+		img.onload = () => {
+			const name = targetName ?? file.name;
+			const existing = uploadedTextures.findIndex((u) => u.name === name);
+			const entry: UploadedTexture = {
+				id: nextTextureId++,
+				name,
+				img,
+				thumbUrl: url,
+				width: img.naturalWidth || img.width,
+				height: img.naturalHeight || img.height,
+			};
+			if (existing !== -1) {
+				URL.revokeObjectURL(uploadedTextures[existing].thumbUrl);
+				uploadedTextures[existing] = entry;
+			} else {
+				uploadedTextures.push(entry);
+			}
+			texturesChanged();
+		};
+		img.onerror = () => {
+			URL.revokeObjectURL(url);
+		};
+		img.src = url;
+	}
+
+	textureDropzone.addEventListener('click', () => {
+		textureUploadInput.value = '';
+		textureUploadInput.click();
+	});
+	textureDropzone.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			textureUploadInput.value = '';
+			textureUploadInput.click();
+		}
+	});
+	textureDropzone.addEventListener('dragover', (e) => {
+		e.preventDefault();
+		textureDropzone.classList.add('border-primary');
+	});
+	textureDropzone.addEventListener('dragleave', () => {
+		textureDropzone.classList.remove('border-primary');
+	});
+	textureDropzone.addEventListener('drop', (e) => {
+		e.preventDefault();
+		textureDropzone.classList.remove('border-primary');
+		const files = e.dataTransfer?.files;
+		if (!files) return;
+		for (const file of files) {
+			if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
+				loadTextureFile(file);
+			}
+		}
+	});
+	textureUploadInput.addEventListener('change', () => {
+		const files = textureUploadInput.files;
+		if (!files) return;
+		for (const file of files) loadTextureFile(file);
+	});
+	textureBindInput.addEventListener('change', () => {
+		const file = textureBindInput.files?.[0];
+		const target = pendingBindName;
+		pendingBindName = null;
+		if (file && target) loadTextureFile(file, target);
+	});
+	clearTexturesBtn.addEventListener('click', () => {
+		for (const u of uploadedTextures) URL.revokeObjectURL(u.thumbUrl);
+		uploadedTextures.length = 0;
+		texturesChanged();
+	});
+
+	renderBuiltinTextures();
+	syncTextureDatalist();
 
 	// ---- state -------------------------------------------------------------------
 
@@ -1814,6 +2493,8 @@ const vecHeaders = [
 		if (!el) return null;
 		if (
 			isButtonElement(el) ||
+			isImageButtonElement(el) ||
+			el.type === 'animated_image' ||
 			el.type === 'box' ||
 			el.type === 'field' ||
 			el.type === 'pwdfield' ||
@@ -1822,6 +2503,9 @@ const vecHeaders = [
 			el.type === 'scrollbar'
 		)
 			return el;
+		if ((el.type === 'background' || el.type === 'background9') && !el.autoClip) return el;
+		if (el.type === 'image' && el.w !== undefined && el.h !== undefined)
+			return { x: el.x, y: el.y, w: el.w, h: el.h };
 		if (el.type === 'tooltip' && el.mode === 'area') return el;
 		if (el.type === 'list') return { x: el.x, y: el.y, w: slotsToUnits(el.w), h: slotsToUnits(el.h) };
 		if (el.type === 'dropdown') return { x: el.x, y: el.y, w: el.w, h: el.h ?? 1 };
@@ -1976,6 +2660,54 @@ const vecHeaders = [
 		ctx.restore();
 	}
 
+	let animRaf: number | null = null;
+	let animStartMs = 0;
+	let lastAnimSig = '';
+
+	function animElapsedMs(): number {
+		return animStartMs > 0 ? performance.now() - animStartMs : 0;
+	}
+
+	function animFrameSignature(elapsed: number): string {
+		if (!layout) return '';
+		const parts: number[] = [];
+		for (const el of layout.elements) {
+			if (el?.kind === 'animated_image' && el.frameCount > 1 && el.frameDuration > 0) {
+				parts.push((el.frameIndex + Math.trunc(elapsed / el.frameDuration)) % el.frameCount);
+			}
+		}
+		return parts.join(',');
+	}
+
+	function syncAnimationLoop() {
+		const active =
+			!editMode.checked &&
+			Boolean(layout?.elements.some((el) => el?.kind === 'animated_image' && el.frameCount > 1 && el.frameDuration > 0));
+		if (!active) {
+			if (animRaf !== null) {
+				cancelAnimationFrame(animRaf);
+				animRaf = null;
+			}
+			animStartMs = 0;
+			lastAnimSig = '';
+			return;
+		}
+		if (animRaf !== null) return;
+		if (animStartMs === 0) animStartMs = performance.now();
+		lastAnimSig = animFrameSignature(animElapsedMs());
+		const tick = () => {
+			animRaf = null;
+			if (editMode.checked || !layout) return;
+			const sig = animFrameSignature(animElapsedMs());
+			if (sig !== lastAnimSig) {
+				lastAnimSig = sig;
+				draw();
+			}
+			animRaf = requestAnimationFrame(tick);
+		};
+		animRaf = requestAnimationFrame(tick);
+	}
+
 	function draw() {
 		if (!layout) return;
 		const editing = editMode.checked;
@@ -1994,6 +2726,8 @@ const vecHeaders = [
 						return el?.kind === 'checkbox' ? Boolean(el.element.selected) : false;
 					},
 			checkboxIcons,
+			textures: resolveTexture,
+			animationTimeMs: editing ? 0 : animElapsedMs(),
 			focused: editing ? layout.initialFocus : previewFocus === undefined ? layout.initialFocus : previewFocus,
 			hoveredSlot: editing ? null : hoveredSlotOf(hovered, pointer),
 			tooltip: activeTooltip && pointer ? { spec: activeTooltip, x: pointer.x, y: pointer.y } : null,
@@ -2063,6 +2797,7 @@ const vecHeaders = [
 	function relayout() {
 		layout = layoutFormspec(shownFormspec(), readScreen(), {
 			measure,
+			textureSize: resolveTextureSize,
 			fullscreenBg: readFullscreenBg(),
 			scroll: editMode.checked ? undefined : scrollPositions,
 			activeTab: editMode.checked ? undefined : tabActiveOverrides,
@@ -2073,6 +2808,7 @@ const vecHeaders = [
 		});
 		draw();
 		updateStats();
+		syncAnimationLoop();
 	}
 
 	// ---- source field and its mark -----------------------------------------------
@@ -2322,6 +3058,18 @@ const vecHeaders = [
 			case 'button_url':
 			case 'button_url_exit':
 				return el.label && el.name ? `${el.label} (${el.name})` : el.label || el.name || '(empty)';
+			case 'image_button':
+			case 'image_button_exit':
+				return el.label && el.name
+					? `${el.label} (${el.name})`
+					: el.label || el.name || el.texture || '(empty)';
+			case 'image':
+				return el.texture || '(no texture)';
+			case 'animated_image':
+				return el.name ? `${el.name}: ${el.texture || '(no texture)'}` : el.texture || '(no texture)';
+			case 'background':
+			case 'background9':
+				return el.texture || '(no texture)';
 			case 'label':
 			case 'vertlabel':
 				return el.text.replace(/\s+/g, ' ') || '(empty)';
@@ -2649,6 +3397,10 @@ const vecHeaders = [
 		propsEmpty.textContent = multi ? `${runCount} elements selected. Move, Group and Delete act on all of them.` : emptyText;
 		const showRaw = el?.type === 'raw';
 		const showButton = isButtonElement(el);
+		const showImageButton = isImageButtonElement(el);
+		const showImage = el?.type === 'image';
+		const showAnimatedImage = el?.type === 'animated_image';
+		const showBackground = el?.type === 'background' || el?.type === 'background9';
 		const showLabel = el?.type === 'label' || el?.type === 'vertlabel';
 		const showBox = el?.type === 'box';
 		const showList = el?.type === 'list';
@@ -2664,11 +3416,19 @@ const vecHeaders = [
 		const showFieldFlag = el?.type === 'field_close_on_enter' || el?.type === 'field_enter_after_edit';
 		const showTooltip = el?.type === 'tooltip';
 		const showElTooltip = supportsAssociatedTooltip(el);
-		const showElTooltipNote = showLabel && !showElTooltip;
+		const showElTooltipNote = (showLabel || showImage) && !showElTooltip;
 		propsEmpty.classList.toggle('hidden', !showEmpty);
 		propsRaw.classList.toggle('hidden', !showRaw);
 		propsButton.classList.toggle('hidden', !showButton);
 		propsButton.classList.toggle('flex', showButton);
+		propsImageButton.classList.toggle('hidden', !showImageButton);
+		propsImageButton.classList.toggle('flex', showImageButton);
+		propsImage.classList.toggle('hidden', !showImage);
+		propsImage.classList.toggle('flex', showImage);
+		propsAnimatedImage.classList.toggle('hidden', !showAnimatedImage);
+		propsAnimatedImage.classList.toggle('flex', showAnimatedImage);
+		propsBackground.classList.toggle('hidden', !showBackground);
+		propsBackground.classList.toggle('flex', showBackground);
 		propsLabel.classList.toggle('hidden', !showLabel);
 		propsLabel.classList.toggle('flex', showLabel);
 		propsBox.classList.toggle('hidden', !showBox);
@@ -2715,6 +3475,53 @@ const vecHeaders = [
 			propsBtnUrl.classList.toggle('hidden', !hasUrl);
 			propsBtnUrl.classList.toggle('flex', hasUrl);
 			propField('btnUrl').value = el.url ?? '';
+		} else if (isImageButtonElement(el)) {
+			propField('ibType').value = el.type;
+			propField('ibX').value = formatNumber(el.x);
+			propField('ibY').value = formatNumber(el.y);
+			propField('ibW').value = formatNumber(el.w);
+			propField('ibH').value = formatNumber(el.h);
+			propField('ibTex').value = el.texture;
+			propField('ibName').value = el.name;
+			propsIbNameConflict.classList.toggle('hidden', !el.name || !dupNames.has(el.name));
+			propField('ibLabel').value = el.label;
+			propField('ibPressedTex').value = el.pressedTexture ?? '';
+			(propField('ibNoclip') as HTMLInputElement).checked = Boolean(el.noclip);
+			(propField('ibDrawBorder') as HTMLInputElement).checked = el.drawBorder !== false;
+		} else if (el?.type === 'image') {
+			const hasWH = el.w !== undefined && el.h !== undefined;
+			propField('imgX').value = formatNumber(el.x);
+			propField('imgY').value = formatNumber(el.y);
+			propField('imgW').value = el.w !== undefined ? formatNumber(el.w) : '';
+			propField('imgH').value = el.h !== undefined ? formatNumber(el.h) : '';
+			propField('imgTex').value = el.texture;
+			propField('imgMiddle').value = el.middle ?? '';
+			propsImgMiddle.classList.toggle('hidden', !hasWH);
+			propsImgMiddle.classList.toggle('flex', hasWH);
+		} else if (el?.type === 'animated_image') {
+			propField('animX').value = formatNumber(el.x);
+			propField('animY').value = formatNumber(el.y);
+			propField('animW').value = formatNumber(el.w);
+			propField('animH').value = formatNumber(el.h);
+			propField('animName').value = el.name;
+			propsAnimNameConflict.classList.toggle('hidden', !el.name || !dupNames.has(el.name));
+			propField('animTex').value = el.texture;
+			propField('animFrames').value = String(Math.trunc(el.frameCount));
+			propField('animDuration').value = String(Math.trunc(el.frameDuration));
+			propField('animStart').value = el.frameStart === undefined ? '' : String(Math.trunc(el.frameStart));
+			propField('animMiddle').value = el.middle ?? '';
+		} else if (el?.type === 'background' || el?.type === 'background9') {
+			propField('bgType').value = el.type;
+			propField('bgX').value = formatNumber(el.x);
+			propField('bgY').value = formatNumber(el.y);
+			propField('bgW').value = formatNumber(el.w);
+			propField('bgH').value = formatNumber(el.h);
+			propField('bgTex').value = el.texture;
+			const autoClip = Boolean(el.autoClip);
+			(propField('bgAutoClip') as HTMLInputElement).checked = autoClip;
+			(propField('bgW') as HTMLInputElement).disabled = autoClip;
+			(propField('bgH') as HTMLInputElement).disabled = autoClip;
+			propField('bgMiddle').value = el.middle ?? '';
 		} else if (el?.type === 'label' || el?.type === 'vertlabel') {
 			const isPointVert = el.type === 'vertlabel';
 			propsLblArea.classList.toggle('hidden', isPointVert);
@@ -2949,6 +3756,144 @@ const vecHeaders = [
 			return isUrlButtonType(type)
 				? { type, x, y, w, h, name, label, url }
 				: { type, x, y, w, h, name, label };
+		}
+		if (isImageButtonElement(el)) {
+			const rawType = propField('ibType').value;
+			const type = isImageButtonType(rawType) ? rawType : 'image_button';
+			const x = propNumber('ibX');
+			const y = propNumber('ibY');
+			const w = propNumber('ibW');
+			const h = propNumber('ibH');
+			const texture = propField('ibTex').value;
+			const name = propField('ibName').value;
+			const label = propField('ibLabel').value;
+			const pressedTexture = propField('ibPressedTex').value;
+			const noclip = (propField('ibNoclip') as HTMLInputElement).checked;
+			const drawBorder = (propField('ibDrawBorder') as HTMLInputElement).checked;
+			if (
+				x === undefined ||
+				y === undefined ||
+				w === undefined ||
+				h === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				!(w >= 0) ||
+				!(h >= 0) ||
+				/[[\];]/.test(name)
+			)
+				return undefined;
+			const next: ImageButtonElement = { type, x, y, w, h, texture, name, label };
+			if (pressedTexture !== '') {
+				next.noclip = noclip;
+				next.drawBorder = drawBorder;
+				next.pressedTexture = pressedTexture;
+			} else if (
+				noclip ||
+				!drawBorder ||
+				el.noclip !== undefined ||
+				el.drawBorder !== undefined
+			) {
+				next.noclip = noclip;
+				next.drawBorder = drawBorder;
+			}
+			return next;
+		}
+		if (el.type === 'image') {
+			const x = propNumber('imgX');
+			const y = propNumber('imgY');
+			const w = propNumber('imgW');
+			const h = propNumber('imgH');
+			const texture = propField('imgTex').value;
+			const middle = propField('imgMiddle').value.trim();
+			if (
+				x === undefined ||
+				y === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				/[[\];]/.test(middle)
+			)
+				return undefined;
+			if (w === undefined && h === undefined) {
+				return { type: 'image', x, y, texture };
+			}
+			if (w === undefined || h === undefined || !(w >= 0) || !(h >= 0)) return undefined;
+			const next: ImageElement = { type: 'image', x, y, w, h, texture };
+			if (middle !== '') next.middle = middle;
+			return next;
+		}
+		if (el.type === 'animated_image') {
+			const x = propNumber('animX');
+			const y = propNumber('animY');
+			const w = propNumber('animW');
+			const h = propNumber('animH');
+			const name = propField('animName').value;
+			const texture = propField('animTex').value;
+			const frameCount = propNumber('animFrames');
+			const frameDuration = propNumber('animDuration');
+			const frameStart = propNumber('animStart');
+			const middle = propField('animMiddle').value.trim();
+			if (
+				x === undefined ||
+				y === undefined ||
+				w === undefined ||
+				h === undefined ||
+				frameCount === undefined ||
+				frameDuration === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				!(w >= 0) ||
+				!(h >= 0) ||
+				!Number.isFinite(frameCount) ||
+				!Number.isFinite(frameDuration) ||
+				(frameStart !== undefined && !Number.isFinite(frameStart)) ||
+				/[[\];]/.test(name + middle)
+			)
+				return undefined;
+			const next: AnimatedImageElement = {
+				type: 'animated_image',
+				x,
+				y,
+				w,
+				h,
+				name,
+				texture,
+				frameCount: Math.trunc(frameCount),
+				frameDuration: Math.trunc(frameDuration),
+			};
+			if (frameStart !== undefined) next.frameStart = Math.trunc(frameStart);
+			if (middle !== '') next.middle = middle;
+			return next;
+		}
+		if (el.type === 'background' || el.type === 'background9') {
+			const rawType = propField('bgType').value;
+			const type = rawType === 'background9' ? 'background9' : 'background';
+			const x = propNumber('bgX');
+			const y = propNumber('bgY');
+			const w = propNumber('bgW');
+			const h = propNumber('bgH');
+			const texture = propField('bgTex').value;
+			const autoClip = (propField('bgAutoClip') as HTMLInputElement).checked;
+			const middle = propField('bgMiddle').value.trim();
+			if (
+				x === undefined ||
+				y === undefined ||
+				w === undefined ||
+				h === undefined ||
+				!Number.isFinite(x) ||
+				!Number.isFinite(y) ||
+				!(w >= 0) ||
+				!(h >= 0) ||
+				/[[\];]/.test(middle)
+			)
+				return undefined;
+			const next: BackgroundElement = { type, x, y, w, h, texture };
+			if (middle !== '') {
+				next.autoClip = autoClip;
+				next.middle = middle;
+			} else if (autoClip || el.autoClip !== undefined || type === 'background9') {
+				next.autoClip = autoClip;
+			}
+			return next;
 		}
 		if (el.type === 'label' || el.type === 'vertlabel') {
 			const x = propNumber('lblX');
@@ -3394,7 +4339,7 @@ const vecHeaders = [
 	const isPressable = (i: number | null) => {
 		if (i === null) return false;
 		const k = layout.elements[i]?.kind;
-		return k === 'button' || k === 'checkbox';
+		return k === 'button' || k === 'image_button' || k === 'checkbox';
 	};
 
 	// Undo needs the source focused for the edit; for touch that would open the keyboard
@@ -3532,7 +4477,9 @@ const vecHeaders = [
 		editHovered = i;
 		hoveredHandle = null;
 		const el = i === null ? null : parsed.formspec.elements[i];
-		if (i !== null && el && 'x' in el && 'y' in el) {
+		const isAutoClipBg =
+			(el?.type === 'background' || el?.type === 'background9') && Boolean(el.autoClip);
+		if (i !== null && el && 'x' in el && 'y' in el && !isAutoClipBg) {
 			canvas.setPointerCapture(e.pointerId);
 			const start: BoxGeom = {
 				x: el.x,
@@ -3847,6 +4794,7 @@ const vecHeaders = [
 		let focusChanged = false;
 		if (
 			el?.kind === 'button' ||
+			el?.kind === 'image_button' ||
 			el?.kind === 'checkbox' ||
 			el?.kind === 'textarea' ||
 			el?.kind === 'textlist' ||
@@ -3963,6 +4911,7 @@ const vecHeaders = [
 			relayout();
 			select(null, false);
 		}
+		syncAnimationLoop();
 	}
 	editMode.addEventListener('change', () => {
 		applyEditMode();
@@ -4024,6 +4973,7 @@ const vecHeaders = [
 		renderMark();
 		fitSource();
 		renderDiagnostics([...parsed.diagnostics, ...validateFormspec(parsed)]);
+		renderReferencedTextures();
 		syncFormFields();
 		syncElementsPanel();
 		update();
