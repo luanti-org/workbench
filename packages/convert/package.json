@@ -8,6 +8,8 @@
 	},
 	"exports": {
 		"./Converter.astro": "./src/Converter.astro",
+		"./converter": "./src/converter.ts",
+		"./wasm/*": "./vendor/flint-convert-wasm/*",
 		"./lib/*": "./src/lib/*.ts"
 	},
 	"scripts": {

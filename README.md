@@ -9,6 +9,7 @@ vote results: https://www.poll-maker.com/p/3kov3mnk9s/r/0rMbpurBc1nm-uY1
 ## Usage
 
 ```
+git clone --recurse-submodules <repo url>
 npm install
 npm run dev
 ```
@@ -19,3 +20,8 @@ unless `core.hooksPath` is already set. To point it at `.githooks` anyway:
 ```
 sh .githooks/install.sh
 ```
+
+Already cloned without `--recurse-submodules`? Run `git submodule update --init`. The schematic
+viewer takes node colors from [luanti-golang/colormapping](https://github.com/luanti-golang/colormapping)
+(a submodule at `packages/schematic/colormapping`, kept current by Dependabot); without it, it
+guesses colors from node names.

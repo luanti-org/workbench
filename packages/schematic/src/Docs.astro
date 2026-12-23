@@ -1,0 +1,129 @@
+---
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import ExternalLink from '@lucide/astro/icons/external-link';
+
+const LUA_API =
+	'https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md';
+const FLINT_DOCS = 'https://docs.luanti.org/for-creators/flint/convert/';
+
+const formats = [
+	{
+		ext: '.mts',
+		name: 'Luanti schematic',
+		what: 'The binary format Luanti reads and writes. Stores a chance and force-place flag per node, and a chance per layer.',
+	},
+	{
+		ext: '.we',
+		name: 'WorldEdit',
+		what: 'What WorldEdit’s //save writes: a list of nodes as Lua.',
+	},
+	{
+		ext: '.lua',
+		name: 'aaschems',
+		what: 'Schematics saved by the aaschems mod.',
+	},
+	{
+		ext: '.zip',
+		name: 'Blockexchange',
+		what: 'Schematics downloaded from Blockexchange.',
+	},
+];
+
+const sections = [
+	{
+		title: 'Schematics',
+		anchor: 'schematics',
+		description: 'The .mts format, and how schematics are specified',
+	},
+	{
+		title: 'Schematic specifier',
+		anchor: 'schematic-specifier',
+		description: 'A file path, a Lua table, or a registered schematic',
+	},
+	{
+		title: 'Schematic attributes',
+		anchor: 'schematic-attributes',
+		description: 'Chances, force placement and per-layer chances',
+	},
+	{
+		title: 'Decoration definition',
+		anchor: 'decoration-definition',
+		description: 'Scatter schematics over terrain during mapgen',
+		note: 'See the "schematic" decoration type',
+	},
+];
+---
+
+<div class="mx-auto max-w-3xl">
+	<h1 class="mb-2 text-3xl font-bold">Schematics</h1>
+	<p class="text-base-content/80 mb-8 text-lg">
+		A schematic is a saved box of nodes: a house, a tree, a dungeon room. Mods place them with <code
+			>core.place_schematic</code
+		> or scatter them over terrain as decorations.
+	</p>
+
+	<h2 class="mb-3 text-xl font-semibold">Formats</h2>
+	<p class="text-base-content/80 mb-3">
+		Luanti loads <code>.mts</code> files. The viewer also reads the formats below, converting them in
+		your browser with <a href={FLINT_DOCS} target="_blank" rel="noopener" class="link">flint convert</a>.
+	</p>
+	<div class="mb-10 overflow-x-auto">
+		<table class="table-sm table">
+			<tbody>
+				{
+					formats.map(({ ext, name, what }) => (
+						<tr>
+							<td class="font-mono font-semibold whitespace-nowrap">{ext}</td>
+							<td class="whitespace-nowrap">{name}</td>
+							<td class="text-base-content/70">{what}</td>
+						</tr>
+					))
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<h2 class="mb-3 text-xl font-semibold">From the docs</h2>
+	<ul class="mb-10 grid gap-3 sm:grid-cols-2">
+		{
+			sections.map(({ title, anchor, description, note }) => (
+				<li>
+					<a
+						href={`${LUA_API}#${anchor}`}
+						target="_blank"
+						rel="noopener"
+						class="card card-border bg-base-100 hover:bg-base-200 h-full transition"
+					>
+						<div class="card-body gap-1 p-4">
+							<span class="flex items-center gap-2 font-semibold">
+								{title}
+								<ExternalLink size={14} aria-hidden="true" class="text-base-content/50" />
+							</span>
+							<span class="text-base-content/70 text-sm">{description}</span>
+							{note && <span class="text-base-content/50 text-xs">{note}</span>}
+						</div>
+					</a>
+				</li>
+			))
+		}
+	</ul>
+
+	<nav aria-label="Next page">
+		<a
+			href="/schematic/viewer"
+			class="group border-primary/30 bg-primary/5 hover:border-primary/60 hover:bg-primary/10 rounded-box flex items-center gap-4 border px-5 py-4 transition"
+		>
+			<span class="flex min-w-0 flex-1 flex-col">
+				<span class="text-base-content/60 text-xs tracking-wide uppercase">Next</span>
+				<span class="text-primary text-lg font-semibold">Schematic Viewer</span>
+				<span class="text-base-content/70 text-sm">Open a schematic and look inside it, layer by layer.</span>
+			</span>
+			<span
+				class="bg-primary text-primary-content grid size-10 shrink-0 place-items-center rounded-full transition group-hover:translate-x-1"
+				aria-hidden="true"
+			>
+				<ArrowRight size={20} />
+			</span>
+		</a>
+	</nav>
+</div>

@@ -37,6 +37,14 @@ const OUTPUTS: Record<string, OutputFormat[]> = {
 	),
 };
 
+/** Schematic formats, which all convert to each other; .mts is Luanti's own */
+export const SCHEMATIC_EXTENSIONS = SCHEMATICS.map((s) => s.ext);
+
+/** For a file input's `accept` that takes only schematics */
+export const SCHEMATIC_ACCEPT = SCHEMATIC_EXTENSIONS.map((e) => `.${e}`).join(
+	',',
+);
+
 /** Every extension flint converts from, without the dot */
 export const INPUT_EXTENSIONS = Object.keys(OUTPUTS);
 
@@ -65,6 +73,11 @@ export function stemOf(name: string): string {
 /** Formats a file can be converted to, preferred first; empty when flint can't read it */
 export function outputsFor(inputName: string): OutputFormat[] {
 	return OUTPUTS[extensionOf(inputName)] ?? [];
+}
+
+/** Whether flint reads the file as a schematic (a .lua input is always an aaschems schematic) */
+export function isSchematic(name: string): boolean {
+	return SCHEMATIC_EXTENSIONS.includes(extensionOf(name));
 }
 
 /** Whether the scale option applies, which flint only allows for .obj */

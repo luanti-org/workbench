@@ -3,7 +3,7 @@
 import { Converter } from './converter';
 import {
 	baseName,
-	extensionOf,
+	isSchematic,
 	mimeType,
 	outputsFor,
 	parseScale,
@@ -74,10 +74,7 @@ export function mountConverter() {
 			format.add(new Option(out.label, out.ext));
 		}
 		stem.value = stemOf(file.name);
-		const isSchematic = ['mts', 'we', 'lua', 'zip'].includes(
-			extensionOf(file.name),
-		);
-		if (isSchematic) nameLabel.textContent = 'Schematic name';
+		if (isSchematic(file.name)) nameLabel.textContent = 'Schematic name';
 		if (takesScale(file.name)) {
 			scaleField.classList.remove('hidden');
 			scaleField.classList.add('flex');

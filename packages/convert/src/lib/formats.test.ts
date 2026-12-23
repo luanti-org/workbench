@@ -3,6 +3,7 @@ import {
 	ACCEPT,
 	baseName,
 	extensionOf,
+	isSchematic,
 	mimeType,
 	outputName,
 	outputsFor,
@@ -70,6 +71,17 @@ describe('outputsFor', () => {
 		expect(ACCEPT.split(',').sort()).toEqual(
 			['.b3d', '.x', '.obj', '.tr', '.mts', '.we', '.lua', '.zip'].sort(),
 		);
+	});
+});
+
+describe('isSchematic', () => {
+	it('knows the four schematic formats, in any case', () => {
+		for (const name of ['a.mts', 'a.WE', 'dir/a.lua', 'a.zip']) {
+			expect(isSchematic(name), name).toBe(true);
+		}
+		for (const name of ['a.obj', 'a.b3d', 'a.tr', 'mts']) {
+			expect(isSchematic(name), name).toBe(false);
+		}
 	});
 });
 

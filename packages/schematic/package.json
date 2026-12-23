@@ -1,0 +1,28 @@
+{
+	"name": "@workbench/schematic",
+	"private": true,
+	"type": "module",
+	"description": "Schematic viewer: reads anything flint convert reads, shows it in 3D. Astro components for the pages, and framework-free logic in lib/",
+	"exports": {
+		"./Viewer.astro": "./src/Viewer.astro",
+		"./Docs.astro": "./src/Docs.astro",
+		"./lib/*": "./src/lib/*.ts"
+	},
+	"scripts": {
+		"pretest": "node ../convert/scripts/fetch-flint.mjs",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@workbench/convert": "*",
+		"@workbench/ui": "*",
+		"three": "^0.187.0"
+	},
+	"peerDependencies": {
+		"@lucide/astro": "^1.77.0",
+		"astro": "^7.4.13"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.7",
+		"@types/three": "^0.187.0"
+	}
+}

@@ -1,0 +1,3 @@
+[submodule "packages/schematic/colormapping"]
+	path = packages/schematic/colormapping
+	url = https://github.com/luanti-golang/colormapping

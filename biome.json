@@ -11,7 +11,8 @@
 			"!!**/dist",
 			"!!**/.astro",
 			"!**/*.svg",
-			"!packages/formspec/src/lib/fonts"
+			"!packages/formspec/src/lib/fonts",
+			"!!packages/schematic/colormapping"
 		]
 	},
 	"formatter": {

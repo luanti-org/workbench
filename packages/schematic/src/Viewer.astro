@@ -1,0 +1,363 @@
+---
+import Boxes from '@lucide/astro/icons/boxes';
+import CircleQuestionMark from '@lucide/astro/icons/circle-question-mark';
+import Copy from '@lucide/astro/icons/copy';
+import Download from '@lucide/astro/icons/download';
+import ExternalLink from '@lucide/astro/icons/external-link';
+import Eye from '@lucide/astro/icons/eye';
+import EyeOff from '@lucide/astro/icons/eye-off';
+import FolderOpen from '@lucide/astro/icons/folder-open';
+import House from '@lucide/astro/icons/house';
+import Info from '@lucide/astro/icons/info';
+import Layers from '@lucide/astro/icons/layers';
+import LocateFixed from '@lucide/astro/icons/locate-fixed';
+import Upload from '@lucide/astro/icons/upload';
+import { SCHEMATIC_ACCEPT } from '@workbench/convert/lib/formats';
+import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
+import ToolLayout from '@workbench/ui/ToolLayout.astro';
+
+const mobileTabs = [
+	{ id: 'layers', label: 'Layers', icon: Layers },
+	{ id: 'nodes', label: 'Nodes', icon: Boxes },
+	{ id: 'inspect', label: 'Inspect', icon: Info },
+	{ id: 'export', label: 'Export', icon: Download },
+];
+
+const formats = [
+	['.mts', 'Luanti schematic'],
+	['.we', 'WorldEdit'],
+	['.lua', 'aaschems'],
+	['.zip', 'Blockexchange'],
+];
+---
+
+<ToolLayout
+	title="Schematic Viewer"
+	subtitle="Inspect .mts, WorldEdit, aaschems and Blockexchange schematics in 3D."
+	breadcrumbs={[{ label: 'Schematics', href: '/schematic' }, { label: 'Viewer' }]}
+	mobileTabs={mobileTabs}
+	leftTitle="Layers and nodes"
+	rightTitle="Inspector and export"
+	helpTitle="Schematic Viewer Help"
+>
+	<Fragment slot="toolbar-actions">
+		<label class="btn btn-sm" title="Open a schematic">
+			<FolderOpen size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Open</span>
+			<input id="file-input" type="file" accept={SCHEMATIC_ACCEPT} class="sr-only" />
+		</label>
+		<button type="button" id="load-example" class="btn btn-sm" title="Load an example schematic">
+			<House size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Example</span>
+		</button>
+		<button
+			type="button"
+			data-tool-help-toggle
+			class="btn btn-ghost btn-sm btn-square"
+			aria-expanded="false"
+			aria-controls="tool-help-overlay"
+			title="Help"
+			aria-label="Help"
+		>
+			<CircleQuestionMark size={16} aria-hidden="true" />
+		</button>
+	</Fragment>
+
+	<!-- Center 3D viewport; also the drop target -->
+	<div
+		slot="stage"
+		id="viewer-frame"
+		class="bg-base-200 data-[dragging]:outline-primary relative h-full w-full overflow-hidden data-[dragging]:outline-4 data-[dragging]:-outline-offset-4"
+	>
+		<div id="viewer" class="absolute inset-0"></div>
+		<div
+			id="stats"
+			class="bg-base-100/80 rounded-field pointer-events-none absolute top-2 left-2 hidden px-2 py-1 font-mono text-xs whitespace-pre"
+		>
+		</div>
+		<div class="absolute top-2 right-2 flex items-center gap-2">
+			<span id="busy" class="loading loading-spinner loading-sm hidden"></span>
+			<button type="button" id="fit" class="btn btn-sm btn-square" title="Reset camera" aria-label="Reset camera">
+				<LocateFixed size={16} aria-hidden="true" />
+			</button>
+			<ThemeSwitcher compact />
+		</div>
+		<div
+			id="hover"
+			class="bg-base-100/90 rounded-field pointer-events-none absolute right-2 bottom-2 left-2 hidden px-3 py-2 font-mono text-xs"
+			aria-live="polite"
+		>
+		</div>
+
+		<!-- Shown until a schematic loads -->
+		<div id="empty" class="absolute inset-0 z-10 flex items-center justify-center p-4">
+			<div class="card card-border bg-base-100 w-full max-w-md shadow-lg">
+				<div class="card-body items-center gap-3 text-center">
+					<div class="bg-primary/10 text-primary rounded-field grid size-12 place-items-center">
+						<Upload size={24} aria-hidden="true" />
+					</div>
+					<h2 class="text-lg font-semibold">Drop a schematic here</h2>
+					<ul class="text-base-content/70 grid grid-cols-2 gap-x-4 gap-y-0.5 text-left text-xs">
+						{
+							formats.map(([ext, what]) => (
+								<li>
+									<span class="font-mono font-semibold">{ext}</span> {what}
+								</li>
+							))
+						}
+					</ul>
+					<div class="flex flex-wrap justify-center gap-2">
+						<label class="btn btn-primary btn-sm">
+							<FolderOpen size={16} aria-hidden="true" />
+							Open file
+							<input data-file-input type="file" accept={SCHEMATIC_ACCEPT} class="sr-only" />
+						</label>
+						<button type="button" data-load-example class="btn btn-sm">
+							<House size={16} aria-hidden="true" />
+							Load example
+						</button>
+					</div>
+					<p class="text-base-content/60 text-xs">
+						Files are read in your browser with <code>flint convert</code> and never leave your computer.
+					</p>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="load-error"
+			role="alert"
+			class="alert alert-error absolute top-12 left-1/2 z-20 hidden w-[min(32rem,calc(100%-1rem))] -translate-x-1/2 text-sm whitespace-pre-wrap shadow-lg"
+		>
+		</div>
+	</div>
+
+	<!-- Help overlay -->
+	<div slot="help" class="flex flex-col gap-4">
+		<div>
+			<h3 class="mb-1 font-semibold">Controls</h3>
+			<dl class="bg-base-200 rounded-box grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 p-3 text-xs">
+				<dt class="font-semibold">Drag</dt><dd class="text-base-content/75">Orbit</dd>
+				<dt class="font-semibold">Right-drag / two fingers</dt><dd class="text-base-content/75">Pan</dd>
+				<dt class="font-semibold">Scroll / pinch</dt><dd class="text-base-content/75">Zoom</dd>
+				<dt class="font-semibold">Hover / click a node</dt><dd class="text-base-content/75">Show / pin its details in Inspect</dd>
+				<dt class="font-semibold">Click a node name</dt><dd class="text-base-content/75">Highlight every node of that name</dd>
+			</dl>
+		</div>
+		<div>
+			<h3 class="mb-1 font-semibold">Formats</h3>
+			<p class="text-base-content/75 text-xs">
+				Luanti schematics (<code>.mts</code>), WorldEdit (<code>.we</code>), aaschems (<code>.lua</code>) and
+				Blockexchange (<code>.zip</code>). Anything but <code>.mts</code> is converted to <code>.mts</code> first by
+				<code>flint convert</code>, running in your browser. Export converts the original file to any of the others.
+			</p>
+		</div>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<div class="bg-base-200 rounded-box p-3 text-xs">
+				<h4 class="mb-1 font-semibold">air and ignore</h4>
+				<p class="text-base-content/75">
+					Placing <code>air</code> clears the space; <code>ignore</code> leaves the world as it was. Both are hidden at
+					first: turn them on in Nodes.
+				</p>
+			</div>
+			<div class="bg-base-200 rounded-box p-3 text-xs">
+				<h4 class="mb-1 font-semibold">Chances</h4>
+				<p class="text-base-content/75">
+					Each node and each layer has a chance to be placed. Nodes with a 0% chance are never placed and are hidden
+					unless you turn them on in Layers.
+				</p>
+			</div>
+			<div class="bg-base-200 rounded-box p-3 text-xs sm:col-span-2">
+				<h4 class="mb-1 font-semibold">What the preview doesn't show</h4>
+				<p class="text-base-content/75">
+					Every node is drawn as a full box in a color guessed from its name: there are no textures, node shapes or
+					<code>param2</code> rotations. Pick your own colors in Nodes.
+				</p>
+			</div>
+		</div>
+		<div class="border-base-300 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+			<a href="/schematic" class="link link-primary font-medium">Schematics overview & docs page</a>
+			<a
+				href="https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md#schematics"
+				target="_blank"
+				rel="noopener"
+				class="link inline-flex items-center gap-1"
+			>
+				Luanti Lua API documentation
+				<ExternalLink size={12} aria-hidden="true" />
+			</a>
+		</div>
+	</div>
+
+	<!-- Left panel: layers and nodes -->
+	<div slot="left-panel" class="flex min-w-0 flex-col gap-3">
+		<p data-placeholder class="text-base-content/60 p-2 text-sm">Open a schematic to see its layers and nodes.</p>
+		<div data-needs-schematic class="hidden flex-col gap-3">
+			<section data-sheet-section="layers" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Schematic</legend>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+						<dt class="text-base-content/60">File</dt>
+						<dd id="info-file" class="truncate font-mono"></dd>
+						<dt class="text-base-content/60">Size</dt>
+						<dd id="info-size" class="font-mono"></dd>
+						<dt class="text-base-content/60">Nodes</dt>
+						<dd id="info-nodes" class="font-mono"></dd>
+						<dt class="text-base-content/60">Names</dt>
+						<dd id="info-names" class="font-mono"></dd>
+					</dl>
+					<ul id="load-warnings" class="text-warning mt-1 list-inside list-disc text-xs empty:hidden"></ul>
+				</fieldset>
+
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Layers</legend>
+					<label class="flex flex-col gap-1">
+						<span class="flex justify-between text-xs">
+							<span>Show up to layer</span>
+							<span class="font-mono"><output id="layer-output"></output></span>
+						</span>
+						<input id="layer" type="range" min="0" max="0" step="1" value="0" class="range range-xs range-primary" />
+					</label>
+					<label class="label cursor-pointer gap-2 text-sm">
+						<input id="single-layer" type="checkbox" class="toggle toggle-sm toggle-primary" />
+						Only this layer
+					</label>
+					<p id="layer-chance" class="text-base-content/70 text-xs"></p>
+					<label class="label mt-1 cursor-pointer gap-2 text-sm">
+						<input id="never-placed" type="checkbox" class="toggle toggle-sm toggle-primary" />
+						Show nodes with a 0% chance
+					</label>
+				</fieldset>
+			</section>
+
+			<section data-sheet-section="nodes" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box min-w-0 grid-cols-1 p-3.5">
+					<legend class="fieldset-legend w-full justify-between">
+						Nodes
+						<span class="flex gap-1">
+							<button type="button" id="show-all" class="btn btn-xs" title="Show every name">
+								<Eye size={14} aria-hidden="true" /> All
+							</button>
+							<button type="button" id="hide-all" class="btn btn-xs" title="Hide every name">
+								<EyeOff size={14} aria-hidden="true" /> None
+							</button>
+						</span>
+					</legend>
+					<input
+						id="node-filter"
+						type="search"
+						placeholder="Filter names"
+						spellcheck="false"
+						class="input input-sm w-full font-mono"
+						aria-label="Filter node names"
+					/>
+					<ul id="node-list" class="mt-1 flex flex-col gap-0.5"></ul>
+					<p id="node-empty" class="text-base-content/60 hidden text-xs">No names match.</p>
+				</fieldset>
+			</section>
+		</div>
+	</div>
+
+	<template id="node-row">
+		<li class="group flex items-center gap-2 rounded px-1 py-0.5 data-[focused]:bg-primary/15">
+			<input data-visible type="checkbox" class="checkbox checkbox-xs" />
+			<input
+				data-color
+				type="color"
+				class="h-5 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+			/>
+			<button
+				type="button"
+				data-focus
+				class="min-w-0 flex-1 truncate text-left font-mono text-xs hover:underline"
+				aria-pressed="false"
+			></button>
+			<span data-count class="text-base-content/60 shrink-0 font-mono text-xs"></span>
+		</li>
+	</template>
+
+	<!-- Right panel: inspector and export -->
+	<div slot="right-panel" class="flex min-w-0 flex-col gap-3">
+		<p data-placeholder class="text-base-content/60 p-2 text-sm">Open a schematic to inspect and export it.</p>
+		<div data-needs-schematic class="hidden flex-col gap-3">
+			<section data-sheet-section="inspect" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Node</legend>
+					<p id="inspect-empty" class="text-base-content/60 text-xs">Hover a node to see it; click to pin it here.</p>
+					<dl id="inspect" class="hidden grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+						<dt class="text-base-content/60">Name</dt>
+						<dd data-field="name" class="font-mono break-all"></dd>
+						<dt class="text-base-content/60">Position</dt>
+						<dd data-field="pos" class="font-mono"></dd>
+						<dt class="text-base-content/60">Chance</dt>
+						<dd data-field="chance" class="font-mono"></dd>
+						<dt class="text-base-content/60">Force place</dt>
+						<dd data-field="force" class="font-mono"></dd>
+						<dt class="text-base-content/60">param2</dt>
+						<dd data-field="param2" class="font-mono"></dd>
+						<dt class="text-base-content/60">Layer chance</dt>
+						<dd data-field="slice" class="font-mono"></dd>
+					</dl>
+					<button type="button" id="inspect-focus" class="btn btn-xs mt-2 hidden">Highlight this name</button>
+				</fieldset>
+			</section>
+
+			<section data-sheet-section="export" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Export</legend>
+					<label class="flex flex-col gap-1">
+						<span class="text-xs">Format</span>
+						<select id="export-format" class="select select-sm w-full"></select>
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="text-xs">Schematic name</span>
+						<span class="input input-sm w-full">
+							<input id="export-name" type="text" spellcheck="false" class="grow font-mono" />
+							<span id="export-ext" class="text-base-content/60"></span>
+						</span>
+					</label>
+					<button type="button" id="export" class="btn btn-primary btn-sm mt-2">
+						<Download size={16} aria-hidden="true" /> Download
+					</button>
+					<p id="export-status" class="text-base-content/70 text-xs empty:hidden"></p>
+					<ul id="export-warnings" class="text-warning list-inside list-disc text-xs empty:hidden"></ul>
+				</fieldset>
+
+				<div class="bg-base-200 rounded-box p-3.5">
+					<div class="mb-2 flex items-center justify-between gap-2">
+						<span class="text-sm font-semibold">Place it in Lua</span>
+						<button type="button" id="copy-lua" class="btn btn-sm">
+							<Copy size={16} aria-hidden="true" /> Copy
+						</button>
+					</div>
+					<pre id="lua" class="bg-base-100 rounded-field overflow-x-auto p-3 text-xs"><code></code></pre>
+				</div>
+			</section>
+		</div>
+	</div>
+</ToolLayout>
+
+<style is:global>
+	/* Keep the schematic centered in the part of the stage the mobile sheet leaves visible */
+	@media (width < 64rem) {
+		#viewer {
+			transition: bottom 200ms ease-out;
+		}
+		#tool-workspace:not([data-sheet='full']) #viewer,
+		#tool-workspace:not([data-sheet='full']) #empty {
+			bottom: var(--tool-sheet-h);
+		}
+		#tool-workspace:not([data-sheet='full']) #hover {
+			bottom: calc(var(--tool-sheet-h) + 0.5rem);
+		}
+		#tool-workspace[data-sheet='full'] #hover {
+			display: none;
+		}
+	}
+</style>
+
+<script>
+	import { mountViewer } from './page';
+
+	mountViewer();
+</script>

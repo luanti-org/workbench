@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # packages/schematic/colormapping: node colors for the schematic viewer. Each update PR runs CI,
+  # whose tests fail if upstream changes its file list or line format.
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
