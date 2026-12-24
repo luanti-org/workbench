@@ -2905,7 +2905,6 @@ const vecHeaders = [
 		draw();
 	}
 
-	/** Replaces source text, as one undoable edit when the source can take focus */
 	function selectRun(block: ElementBlock) {
 		selected = block.start;
 		multi = block;
@@ -2914,13 +2913,24 @@ const vecHeaders = [
 		draw();
 	}
 
+	/**
+	 * execCommand is deprecated but still the only way to edit a textarea that
+	 * lands on its native undo stack; this signature drops the deprecation tag.
+	 */
+	const execCommand = document.execCommand.bind(document) as (
+		commandId: string,
+		showUI: boolean,
+		value: string,
+	) => boolean;
+
+	/** Replaces source text, as one undoable edit when the source can take focus */
 	function replaceSource(edit: SourceEdit, focus: boolean) {
 		const prev = document.activeElement;
 		if (focus) source.focus({ preventScroll: true });
 		let done = false;
 		if (document.activeElement === source) {
 			source.setSelectionRange(edit.start, edit.end);
-			done = document.execCommand('insertText', false, edit.text);
+			done = execCommand('insertText', false, edit.text);
 		}
 		if (!done) {
 			source.setRangeText(edit.text, edit.start, edit.end, 'end');
