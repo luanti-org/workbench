@@ -26,20 +26,20 @@
 		"format": "biome check --write ."
 	},
 	"dependencies": {
-		"@lucide/astro": "^1.77.0",
+		"@lucide/astro": "^1.96.0",
 		"@workbench/biomes": "*",
 		"@workbench/convert": "*",
 		"@workbench/formspec": "*",
 		"@workbench/l-system": "*",
 		"@workbench/schematic": "*",
 		"@workbench/ui": "*",
-		"astro": "^7.4.13"
+		"astro": "^7.5.3"
 	},
 	"devDependencies": {
 		"@astrojs/check": "^0.9.12",
-		"@biomejs/biome": "^2.6.8",
+		"@biomejs/biome": "^2.6.12",
 		"@tailwindcss/vite": "^4.3.5",
-		"daisyui": "^5.8.2",
+		"daisyui": "^5.8.3",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"

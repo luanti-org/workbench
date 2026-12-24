@@ -21,10 +21,10 @@
 		"@workbench/ui": "*"
 	},
 	"peerDependencies": {
-		"@lucide/astro": "^1.77.0",
-		"astro": "^7.4.13"
+		"@lucide/astro": "^1.96.0",
+		"astro": "^7.5.3"
 	},
 	"devDependencies": {
-		"@types/node": "^22.20.7"
+		"@types/node": "^22.20.8"
 	}
 }

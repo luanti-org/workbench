@@ -12,9 +12,9 @@
 		"./assets/*": "./src/assets/*"
 	},
 	"peerDependencies": {
-		"@lucide/astro": "^1.77.0",
-		"astro": "^7.4.13",
-		"daisyui": "^5.8.2",
+		"@lucide/astro": "^1.96.0",
+		"astro": "^7.5.3",
+		"daisyui": "^5.8.3",
 		"tailwindcss": "^4.3.5"
 	}
 }

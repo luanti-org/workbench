@@ -2177,9 +2177,7 @@ export function slotAt(list: ListLayout, x: number, y: number): number | null {
 }
 
 export type TabheaderHit =
-	| { kind: 'left' }
-	| { kind: 'right' }
-	| { kind: 'tab'; index: number };
+	{ kind: 'left' } | { kind: 'right' } | { kind: 'tab'; index: number };
 
 /** Hit-test a tabheader's scroll buttons and tabs */
 export function tabheaderPartAt(
@@ -2212,8 +2210,7 @@ export function tabheaderPartAt(
 }
 
 export type DropdownListHit =
-	| { kind: 'scrollbar' }
-	| { kind: 'row'; index: number };
+	{ kind: 'scrollbar' } | { kind: 'row'; index: number };
 
 /** Hit-test an open dropdown's popup list */
 export function dropdownListHitAt(

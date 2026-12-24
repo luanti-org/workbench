@@ -29,11 +29,7 @@ export const BACKDROP_OPTIONS = [
 export type Backdrop = (typeof BACKDROP_OPTIONS)[number]['value'];
 
 export type WindowNumberField =
-	| 'width'
-	| 'height'
-	| 'guiScaling'
-	| 'density'
-	| 'fullscreenOpacity';
+	'width' | 'height' | 'guiScaling' | 'density' | 'fullscreenOpacity';
 
 /** Limits shared by the window settings inputs and the stored data. */
 export const WINDOW_RANGES: Readonly<

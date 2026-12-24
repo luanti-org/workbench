@@ -17,7 +17,7 @@
 		"zod": "^4.6.7"
 	},
 	"peerDependencies": {
-		"@lucide/astro": "^1.77.0",
-		"astro": "^7.4.13"
+		"@lucide/astro": "^1.96.0",
+		"astro": "^7.5.3"
 	}
 }

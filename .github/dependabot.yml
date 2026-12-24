@@ -6,3 +6,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # npm workspaces: the root manifest and lockfile cover every packages/* workspace.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Types track the Node runtime in "engines" (22.x); bump them with the engine, not on their own.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]

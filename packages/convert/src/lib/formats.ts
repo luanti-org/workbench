@@ -94,8 +94,7 @@ export function outputName(inputName: string, outputExt: string): string {
 }
 
 export type ScaleResult =
-	| { ok: true; scale: number | undefined }
-	| { ok: false; error: string };
+	{ ok: true; scale: number | undefined } | { ok: false; error: string };
 
 /** Parses the scale field: blank means flint's default, otherwise a positive number */
 export function parseScale(text: string): ScaleResult {

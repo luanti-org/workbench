@@ -33,10 +33,7 @@ export interface Header {
 }
 
 export type ButtonType =
-	| 'button'
-	| 'button_exit'
-	| 'button_url'
-	| 'button_url_exit';
+	'button' | 'button_exit' | 'button_url' | 'button_url_exit';
 
 const BUTTON_TYPES: ReadonlySet<string> = new Set<ButtonType>([
 	'button',
