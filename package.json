@@ -27,6 +27,7 @@
 	},
 	"dependencies": {
 		"@lucide/astro": "^1.77.0",
+		"@workbench/biomes": "*",
 		"@workbench/convert": "*",
 		"@workbench/formspec": "*",
 		"@workbench/l-system": "*",

@@ -9,6 +9,7 @@ import MountainSnow from '@lucide/astro/icons/mountain-snow';
 import Palette from '@lucide/astro/icons/palette';
 import Sparkles from '@lucide/astro/icons/sparkles';
 import Sprout from '@lucide/astro/icons/sprout';
+import ThermometerSun from '@lucide/astro/icons/thermometer-sun';
 import Wrench from '@lucide/astro/icons/wrench';
 import Logo from '@workbench/ui/assets/luanti.svg';
 import Layout from '@workbench/ui/Layout.astro';
@@ -33,6 +34,14 @@ const tools: {
 		name: 'Noise / Mapgen Visualizer',
 		description: 'Tune noise parameters and see terrain update live.',
 		icon: MountainSnow,
+	},
+	{
+		name: 'Biome Point Visualizer',
+		description:
+			'Place biome heat and humidity points and see which biome wins where, at any world position.',
+		icon: ThermometerSun,
+		href: '/biomes/visualizer',
+		docsHref: '/biomes',
 	},
 	{
 		name: 'Schematic Viewer',

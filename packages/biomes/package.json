@@ -1,0 +1,27 @@
+{
+	"name": "@workbench/biomes",
+	"private": true,
+	"type": "module",
+	"description": "Biome point visualizer (a port of LiBPoV): Astro components for the pages, and framework-free logic in lib/",
+	"exports": {
+		"./Visualizer.astro": "./src/Visualizer.astro",
+		"./Docs.astro": "./src/Docs.astro",
+		"./lib/*": "./src/lib/*.ts"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@workbench/storage": "*",
+		"@workbench/ui": "*",
+		"d3-delaunay": "^6.0.6",
+		"zod": "^4.6.7"
+	},
+	"peerDependencies": {
+		"@lucide/astro": "^1.77.0",
+		"astro": "^7.4.13"
+	},
+	"devDependencies": {
+		"@types/d3-delaunay": "^6.0.4"
+	}
+}

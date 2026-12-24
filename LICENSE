@@ -5,3 +5,7 @@ anything not listed below
 /assets/luanti.svg, /public/favicon.svg
 * erle (Luanti logo)
 * CC-BY-SA-3.0
+
+/packages/biomes (a port of LiBPoV, https://codeberg.org/Wuzzy/LiBPoV)
+* Wuzzy, and minetest/luanti authors and contributors
+* MIT

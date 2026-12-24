@@ -1,0 +1,157 @@
+---
+import ArrowRight from '@lucide/astro/icons/arrow-right';
+import ExternalLink from '@lucide/astro/icons/external-link';
+import { WORLD_MAX, WORLD_MIN } from './lib/biomes';
+
+const LUA_API =
+	'https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md';
+const LIBPOV = 'https://codeberg.org/Wuzzy/LiBPoV';
+const EXPORTER = 'https://codeberg.org/Wuzzy/libpov_biome_exporter';
+
+const fields = [
+	['name', 'string', 'Biome name, as in Lua', true],
+	['heat_point', 'number', 'Heat point, as in Lua', true],
+	['humidity_point', 'number', 'Humidity point, as in Lua', true],
+	['x_min, x_max', 'number', 'min_pos.x and max_pos.x', false],
+	[
+		'y_min, y_max',
+		'number',
+		'min_pos.y and max_pos.y, or y_min and y_max',
+		false,
+	],
+	['z_min, z_max', 'number', 'min_pos.z and max_pos.z', false],
+	[
+		'color_index',
+		'number',
+		'Diagram color, an index into the palette from 0; display only',
+		false,
+	],
+] as const;
+
+const sections = [
+	{
+		title: 'Biome definition',
+		anchor: 'biome-definition',
+		description: 'register_biome: heat_point, humidity_point, bounds and nodes',
+	},
+	{
+		title: 'Biome API',
+		anchor: 'biome-api',
+		description: 'How mapgens pick a biome for each column',
+	},
+	{
+		title: 'Noise parameters',
+		anchor: 'noise-parameters',
+		description: 'Offset, scale, octaves, persistence and flags',
+		note: 'mg_biome_np_heat / mg_biome_np_humidity are noise parameters',
+	},
+	{
+		title: 'Mapgen v6',
+		anchor: 'mapgen-v6',
+		description: 'mgv6_spflags and the hardcoded v6 biomes',
+	},
+];
+---
+
+<div class="mx-auto max-w-3xl">
+	<h1 class="mb-2 text-3xl font-bold">Biomes</h1>
+	<p class="text-base-content/80 mb-8 text-lg">
+		Every column of the world gets a heat and a humidity value from two noises. Every biome has a heat point and a
+		humidity point. Luanti uses the biome whose point is closest to the column's heat and humidity.
+	</p>
+
+	<h2 class="mb-3 text-xl font-semibold">Reading a biome diagram</h2>
+	<p class="text-base-content/80 mb-3">
+		Put heat on one axis and humidity on the other and each biome point owns the area closer to it than to any other
+		point: a Voronoi diagram. By default both noises run from −37.5 to 137.5 with 50 in the middle, and most values
+		land between 0 and 100. The edges of the diagram are rare.
+	</p>
+	<p class="text-base-content/80 mb-3">
+		Take two biomes at (10, 10) and (90, 90). A column with heat 0 and humidity 0 gets the first; heat 70 and humidity
+		50 gets the second. Moving a point grows or shrinks its biome's share of the world.
+	</p>
+	<p class="text-base-content/80 mb-10">
+		A biome's bounds (<code>y_min</code>/<code>y_max</code>, or <code>min_pos</code>/<code>max_pos</code>, default
+		{WORLD_MIN} to {WORLD_MAX}) take it out of the running outside them, so the diagram changes with the world position.
+		Mapgen v6 is the exception: it ignores registered biomes and picks from five hardcoded ones.
+	</p>
+
+	<h2 class="mb-3 text-xl font-semibold">LiBPoV JSON</h2>
+	<p class="text-base-content/80 mb-3">
+		The visualizer imports and exports this format, and Amidst for Minetest biome profiles. A LiBPoV JSON file is an array
+		of biome objects. Bounds left out default to {WORLD_MIN} and {WORLD_MAX}; a missing or unknown <code
+			>color_index</code
+		> is picked from the biome's position in the array. The <a
+			href={EXPORTER}
+			target="_blank"
+			rel="noopener"
+			class="link">libpov_biome_exporter</a
+		> mod writes a game's biomes in it.
+	</p>
+	<div class="mb-10 overflow-x-auto">
+		<table class="table-sm table">
+			<tbody>
+				{
+					fields.map(([name, type, what, required]) => (
+						<tr>
+							<td class="font-mono font-semibold whitespace-nowrap">{name}</td>
+							<td class="font-mono whitespace-nowrap">{type}</td>
+							<td class="text-base-content/70">{what}</td>
+							<td class="whitespace-nowrap">
+								{required ? (
+									<span class="badge badge-primary badge-soft badge-sm">required</span>
+								) : (
+									<span class="badge badge-ghost badge-sm">optional</span>
+								)}
+							</td>
+						</tr>
+					))
+				}
+			</tbody>
+		</table>
+	</div>
+
+	<h2 class="mb-3 text-xl font-semibold">From the docs</h2>
+	<ul class="mb-10 grid gap-3 sm:grid-cols-2">
+		{
+			sections.map(({ title, anchor, description, note }) => (
+				<li>
+					<a
+						href={`${LUA_API}#${anchor}`}
+						target="_blank"
+						rel="noopener"
+						class="card card-border bg-base-100 hover:bg-base-200 h-full transition"
+					>
+						<div class="card-body gap-1 p-4">
+							<span class="flex items-center gap-2 font-semibold">
+								{title}
+								<ExternalLink size={14} aria-hidden="true" class="text-base-content/50" />
+							</span>
+							<span class="text-base-content/70 text-sm">{description}</span>
+							{note && <span class="text-base-content/50 text-xs">{note}</span>}
+						</div>
+					</a>
+				</li>
+			))
+		}
+	</ul>
+	
+	<nav aria-label="Next page">
+		<a
+			href="/biomes/visualizer"
+			class="group border-primary/30 bg-primary/5 hover:border-primary/60 hover:bg-primary/10 rounded-box flex items-center gap-4 border px-5 py-4 transition"
+		>
+			<span class="flex min-w-0 flex-1 flex-col">
+				<span class="text-base-content/60 text-xs tracking-wide uppercase">Next</span>
+				<span class="text-primary text-lg font-semibold">Biome Point Visualizer</span>
+				<span class="text-base-content/70 text-sm">Place biome points and watch the diagram change.</span>
+			</span>
+			<span
+				class="bg-primary text-primary-content grid size-10 shrink-0 place-items-center rounded-full transition group-hover:translate-x-1"
+				aria-hidden="true"
+			>
+				<ArrowRight size={20} />
+			</span>
+		</a>
+	</nav>
+</div>

@@ -1,0 +1,486 @@
+---
+import ArrowLeftRight from '@lucide/astro/icons/arrow-left-right';
+import CircleQuestionMark from '@lucide/astro/icons/circle-question-mark';
+import CloudSun from '@lucide/astro/icons/cloud-sun';
+import Copy from '@lucide/astro/icons/copy';
+import Download from '@lucide/astro/icons/download';
+import ExternalLink from '@lucide/astro/icons/external-link';
+import Eye from '@lucide/astro/icons/eye';
+import FileInput from '@lucide/astro/icons/file-input';
+import FolderOpen from '@lucide/astro/icons/folder-open';
+import Plus from '@lucide/astro/icons/plus';
+import RotateCcw from '@lucide/astro/icons/rotate-ccw';
+import Trash from '@lucide/astro/icons/trash';
+import WavesHorizontal from '@lucide/astro/icons/waves-horizontal';
+import ThemeSwitcher from '@workbench/ui/ThemeSwitcher.astro';
+import ToolLayout from '@workbench/ui/ToolLayout.astro';
+import { PALETTE, VALUE_LIMIT, WORLD_MAX, WORLD_MIN } from './lib/biomes';
+import { FORMATS } from './lib/formats';
+import { V6_BIOMES } from './lib/v6';
+
+const mobileTabs = [
+	{ id: 'biomes', label: 'Biomes', icon: CloudSun },
+	{ id: 'view', label: 'View', icon: Eye },
+	{ id: 'noise', label: 'Noise', icon: WavesHorizontal },
+	{ id: 'io', label: 'Import/Export', icon: ArrowLeftRight },
+];
+
+const showOptions = [
+	['points', 'Points'],
+	['names', 'Names'],
+	['grid', 'Grid'],
+	['axes', 'Axes'],
+	['colors', 'Colors'],
+];
+
+const noiseFields = [
+	{ key: 'offset', label: 'Offset', step: '0.01' },
+	{ key: 'scale', label: 'Scale', step: '0.01' },
+	{ key: 'octaves', label: 'Octaves', step: '1', min: '1', max: '16' },
+	{ key: 'persistence', label: 'Persistence', step: '0.01' },
+];
+
+const LUA_API =
+	'https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md';
+const EXPORTER = 'https://codeberg.org/Wuzzy/libpov_biome_exporter';
+const LIBPOV = 'https://codeberg.org/Wuzzy/LiBPoV';
+---
+
+<ToolLayout
+	title="Biome Point Visualizer"
+	subtitle="Place biome heat and humidity points and see which biome Luanti picks where."
+	breadcrumbs={[{ label: 'Biomes', href: '/biomes' }, { label: 'Visualizer' }]}
+	mobileTabs={mobileTabs}
+	leftTitle="Biomes"
+	rightTitle="View, noise and export"
+	helpTitle="Biome Point Visualizer Help"
+>
+	<Fragment slot="toolbar-actions">
+		<div class="join" role="group" aria-label="Biome mode">
+			<button type="button" data-mode="points" class="btn btn-sm join-item" aria-pressed="true">
+				Biome points
+			</button>
+			<button type="button" data-mode="v6" class="btn btn-sm join-item" aria-pressed="false">
+				v6
+			</button>
+		</div>
+		<button type="button" id="session-reset" class="btn btn-ghost btn-sm" title="Reset everything to the defaults">
+			<RotateCcw size={16} aria-hidden="true" />
+			<span class="sr-only sm:not-sr-only">Reset</span>
+		</button>
+		<button
+			type="button"
+			data-tool-help-toggle
+			class="btn btn-ghost btn-sm btn-square"
+			aria-expanded="false"
+			aria-controls="tool-help-overlay"
+			title="Help"
+			aria-label="Help"
+		>
+			<CircleQuestionMark size={16} aria-hidden="true" />
+		</button>
+	</Fragment>
+
+	<!-- Center: the diagram, kept square in the space it has -->
+	<div slot="stage" class="bg-base-200 relative h-full w-full overflow-hidden">
+		<div id="plot-frame" class="absolute inset-0 flex items-center justify-center p-10">
+			<canvas
+				id="plot"
+				tabindex="0"
+				class="rounded-field focus-visible:outline-primary touch-none shadow-md select-none focus-visible:outline-2 focus-visible:outline-offset-2"
+				aria-label="Biome diagram: heat runs left to right, humidity bottom to top"
+				aria-describedby="stats"
+			></canvas>
+		</div>
+		<div
+			id="stats"
+			class="bg-base-100/80 rounded-field pointer-events-none absolute top-2 left-2 px-2 py-1 font-mono text-xs whitespace-pre"
+		>
+		</div>
+		<div class="absolute top-2 right-2 flex items-center gap-2">
+			<ThemeSwitcher compact />
+		</div>
+		<div
+			id="hover"
+			class="bg-base-100/90 rounded-field pointer-events-none absolute right-2 bottom-2 left-2 hidden px-3 py-2 font-mono text-xs"
+			aria-live="polite"
+		>
+		</div>
+	</div>
+
+	<!-- Help overlay -->
+	<div slot="help" class="flex flex-col gap-4">
+		<div>
+			<h3 class="mb-1 font-semibold">Reading the diagram</h3>
+			<p class="text-base-content/75 text-xs">
+				Heat runs left to right and humidity bottom to top, over every value the heat and humidity noises can produce.
+				Wherever the world's heat and humidity land, Luanti uses the biome whose point is closest: that biome's colored
+				cell. Values near the middle are common; the edges are rare. Points past the edge are drawn as arrows.
+			</p>
+		</div>
+		<div>
+			<h3 class="mb-1 font-semibold">Controls</h3>
+			<dl class="bg-base-200 rounded-box grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 p-3 text-xs">
+				<dt class="font-semibold">Click / tap a point</dt><dd class="text-base-content/75">Select it</dd>
+				<dt class="font-semibold">Drag a point</dt><dd class="text-base-content/75">Move it</dd>
+				<dt class="font-semibold">Double-click</dt><dd class="text-base-content/75">Add a biome there</dd>
+				<dt class="font-semibold">Arrow keys</dt><dd class="text-base-content/75">Nudge the selected point (Shift: ×10)</dd>
+				<dt class="font-semibold">Hover</dt><dd class="text-base-content/75">Read heat, humidity and the biome under the cursor</dd>
+			</dl>
+		</div>
+		<div class="grid gap-3 sm:grid-cols-2">
+			<div class="bg-base-200 rounded-box p-3 text-xs">
+				<h4 class="mb-1 font-semibold">World position</h4>
+				<p class="text-base-content/75">
+					A biome's bounds (<code>min_pos</code>, <code>max_pos</code>, <code>y_min</code>, <code>y_max</code>) limit
+					where it appears. The diagram shows the biomes at the position set in View; the others are greyed out in the list.
+				</p>
+			</div>
+			<div class="bg-base-200 rounded-box p-3 text-xs">
+				<h4 class="mb-1 font-semibold">v6</h4>
+				<p class="text-base-content/75">
+					Mapgen v6 ignores registered biomes and picks from five hardcoded ones by fixed heat and humidity thresholds.
+					Its few settings are in the Biomes panel.
+				</p>
+			</div>
+			<div class="bg-base-200 rounded-box p-3 text-xs sm:col-span-2">
+				<h4 class="mb-1 font-semibold">What the diagram leaves out</h4>
+				<p class="text-base-content/75">
+					Biome blending at the borders, <code>vertical_blend</code>, and <code>weight</code>: every biome is taken to have
+					the default weight of 1. Heat and humidity beyond ±1,000,000 can't be drawn, nor a noise scale of (nearly) 0,
+					though Luanti accepts both.
+				</p>
+			</div>
+		</div>
+		<div class="border-base-300 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+			<a href="/biomes" class="link link-primary font-medium">Biomes overview & docs page</a>
+			<span class="flex flex-wrap gap-3">
+				<a href={LIBPOV} target="_blank" rel="noopener" class="link inline-flex items-center gap-1">
+					Based on LiBPoV by Wuzzy
+					<ExternalLink size={12} aria-hidden="true" />
+				</a>
+				<a href={`${LUA_API}#biome-definition`} target="_blank" rel="noopener" class="link inline-flex items-center gap-1">
+					Luanti Lua API documentation
+					<ExternalLink size={12} aria-hidden="true" />
+				</a>
+			</span>
+		</div>
+	</div>
+
+	<!-- Left panel: biomes -->
+	<div slot="left-panel" class="flex min-w-0 flex-col gap-3">
+		<section data-sheet-section="biomes" class="flex flex-col gap-3">
+			<div data-mode-only="points" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box min-w-0 grid-cols-1 p-3.5">
+					<legend class="fieldset-legend w-full justify-between">
+						Biomes
+						<span class="flex gap-1">
+							<button type="button" id="add-biome" class="btn btn-xs" title="Add a biome at a random point">
+								<Plus size={14} aria-hidden="true" /> Add
+							</button>
+							<button type="button" id="remove-biome" class="btn btn-xs" title="Remove the selected biome">
+								<Trash size={14} aria-hidden="true" /> Remove
+							</button>
+						</span>
+					</legend>
+					<ul id="biome-list" class="flex max-h-64 flex-col gap-0.5 overflow-y-auto"></ul>
+					<p id="biome-list-empty" class="text-base-content/60 hidden text-xs">No biomes. Add one, or import some.</p>
+				</fieldset>
+
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Selected biome</legend>
+					<p id="biome-none" class="text-base-content/60 text-xs">Select a biome in the list or on the diagram.</p>
+					<form id="biome-form" class="flex flex-col gap-3" autocomplete="off">
+						<label class="flex flex-col gap-1">
+							<span class="label text-xs">Name</span>
+							<input name="name" type="text" spellcheck="false" class="input input-sm w-full font-mono" />
+						</label>
+						<div class="flex flex-col gap-1">
+							<span class="label text-xs">Color <span class="text-base-content/50">(display only)</span></span>
+							<div id="color-swatches" class="flex flex-wrap gap-1" role="group" aria-label="Biome color">
+								{
+									PALETTE.map((color, i) => (
+										<button
+											type="button"
+											data-color={i}
+											class="ring-base-content ring-offset-base-200 size-6 rounded-sm ring-offset-1 aria-pressed:ring-2"
+											style={`background-color: ${color}`}
+											aria-pressed="false"
+											aria-label={`Color ${i + 1}`}
+											title={color}
+										/>
+									))
+								}
+							</div>
+						</div>
+						<div class="grid grid-cols-2 gap-3">
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs"><code>heat_point</code></span>
+								<input name="heat" type="number" step="1" min={-VALUE_LIMIT} max={VALUE_LIMIT} class="input input-sm" />
+							</label>
+							<label class="flex flex-col gap-1">
+								<span class="label text-xs"><code>humidity_point</code></span>
+								<input name="humidity" type="number" step="1" min={-VALUE_LIMIT} max={VALUE_LIMIT} class="input input-sm" />
+							</label>
+						</div>
+						<div class="flex flex-col gap-1">
+							<span class="label text-xs">Bounds (<code>min_pos</code> / <code>max_pos</code>)</span>
+							<div class="grid grid-cols-[auto_1fr_1fr] items-center gap-x-2 gap-y-1.5">
+								<span></span>
+								<span class="text-base-content/60 text-xs">min</span>
+								<span class="text-base-content/60 text-xs">max</span>
+								{
+									['x', 'y', 'z'].map((axis) => (
+										<>
+											<span class="font-mono text-xs uppercase">{axis}</span>
+											<input
+												name={`min.${axis}`}
+												type="number"
+												step="1"
+												aria-label={`Minimum ${axis.toUpperCase()}`}
+												class="input input-sm"
+											/>
+											<input
+												name={`max.${axis}`}
+												type="number"
+												step="1"
+												aria-label={`Maximum ${axis.toUpperCase()}`}
+												class="input input-sm"
+											/>
+										</>
+									))
+								}
+							</div>
+							<p class="text-base-content/60 text-xs">
+								{WORLD_MIN} and {WORLD_MAX} are the world's edges and are left out of the Lua export.
+							</p>
+						</div>
+					</form>
+				</fieldset>
+			</div>
+
+			<div data-mode-only="v6" hidden class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">v6 biomes</legend>
+					<p class="text-base-content/70 text-xs">
+						Mapgen v6 doesn't use registered biomes. These settings are all it takes.
+					</p>
+					<label class="label mt-1 cursor-pointer gap-2 text-sm">
+						<input id="v6-snowbiomes" type="checkbox" class="toggle toggle-sm toggle-primary" />
+						<code>snowbiomes</code>
+					</label>
+					<p class="text-base-content/60 text-xs">Adds taiga and tundra, and always has jungles.</p>
+					<label class="label mt-1 cursor-pointer gap-2 text-sm">
+						<input id="v6-jungles" type="checkbox" class="toggle toggle-sm toggle-primary" />
+						<code>jungles</code>
+					</label>
+					<label class="mt-1 flex flex-col gap-1">
+						<span class="label text-xs">Desert heat threshold (<code>mgv6_freq_desert</code>)</span>
+						<input id="v6-freq-desert" type="number" step="0.01" class="input input-sm w-full" />
+					</label>
+					<p class="text-base-content/60 text-xs">
+						The jungles flag and the threshold only apply without snowbiomes (flags are in <code>mgv6_spflags</code>).
+					</p>
+				</fieldset>
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Legend</legend>
+					<ul class="flex flex-col gap-1">
+						{
+							V6_BIOMES.map((b) => (
+								<li class="flex items-center gap-2 text-sm">
+									<span class="size-3.5 rounded-sm" style={`background-color: ${b.color}`} />
+									{b.label}
+								</li>
+							))
+						}
+					</ul>
+				</fieldset>
+			</div>
+		</section>
+	</div>
+
+	<template id="biome-row">
+		<li>
+			<button
+				type="button"
+				class="hover:bg-base-300 aria-pressed:bg-primary/15 data-[absent]:text-base-content/50 flex w-full items-center gap-2 rounded px-1.5 py-1 text-left"
+				aria-pressed="false"
+			>
+				<span data-swatch class="size-3.5 shrink-0 rounded-sm"></span>
+				<span data-name class="min-w-0 flex-1 truncate font-mono text-xs"></span>
+				<span data-point class="text-base-content/60 shrink-0 font-mono text-xs"></span>
+			</button>
+		</li>
+	</template>
+
+	<!-- Right panel: view, noise, import/export -->
+	<div slot="right-panel" class="flex min-w-0 flex-col gap-3">
+		<section data-sheet-section="view" class="flex flex-col gap-3">
+			<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+				<legend class="fieldset-legend">View</legend>
+				<div data-mode-only="points" class="flex flex-col gap-1">
+					<span class="label text-xs">World position</span>
+					<div class="grid grid-cols-3 gap-2">
+						{
+							['x', 'y', 'z'].map((axis) => (
+								<label class="input input-sm">
+									<span class="text-base-content/60 font-mono uppercase">{axis}</span>
+									<input data-pos={axis} type="number" step="1" min={WORLD_MIN} max={WORLD_MAX} />
+								</label>
+							))
+						}
+					</div>
+					<p class="text-base-content/60 text-xs">Only biomes whose bounds take in this position are drawn.</p>
+				</div>
+				<div class="mt-1 grid grid-cols-2 gap-x-3">
+					{
+						showOptions.map(([key, label]) => (
+							<label class="label cursor-pointer gap-2 py-1 text-sm" data-mode-only={key === 'points' ? 'points' : undefined}>
+								<input data-show={key} type="checkbox" class="toggle toggle-sm toggle-primary" />
+								{label}
+							</label>
+						))
+					}
+				</div>
+			</fieldset>
+		</section>
+
+		<section data-sheet-section="noise" class="flex flex-col gap-3">
+			<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+				<legend class="fieldset-legend w-full justify-between">
+					Noise parameters
+					<button type="button" id="noise-reset" class="btn btn-xs" title="Back to Luanti's defaults">
+						<RotateCcw size={14} aria-hidden="true" /> Defaults
+					</button>
+				</legend>
+				<p class="text-base-content/70 text-xs">
+					Most games leave these alone. They set the range of heat and humidity, and so how likely each biome is.
+				</p>
+				{
+					(['heat', 'humidity'] as const).map((which) => (
+						<div class="mt-2 flex flex-col gap-2">
+							<span class="text-sm font-semibold">
+								<span class="capitalize">{which}</span> <code data-noise-setting={which} class="text-base-content/60 text-xs font-normal" />
+							</span>
+							<div class="grid grid-cols-2 gap-2">
+								{noiseFields.map((f) => (
+									<label class="flex flex-col gap-1">
+										<span class="label text-xs">{f.label}</span>
+										<input
+											data-noise={`${which}.${f.key}`}
+											type="number"
+											step={f.step}
+											min={f.min}
+											max={f.max}
+											class="input input-sm"
+										/>
+									</label>
+								))}
+							</div>
+							<label class="label cursor-pointer gap-2 text-sm">
+								<input data-noise={`${which}.absvalue`} type="checkbox" class="toggle toggle-sm toggle-primary" />
+								<code>absvalue</code>
+							</label>
+						</div>
+					))
+				}
+				<p id="noise-range" class="text-base-content/70 mt-1 font-mono text-xs whitespace-pre"></p>
+			</fieldset>
+		</section>
+
+		<section data-sheet-section="io" class="flex flex-col gap-3">
+			<p data-mode-only="v6" hidden class="text-base-content/60 p-2 text-sm">
+				Import and export are for biome points; switch back to Biome points to use them.
+			</p>
+			<div data-mode-only="points" class="flex flex-col gap-3">
+				<fieldset class="fieldset bg-base-200 rounded-box p-3.5">
+					<legend class="fieldset-legend">Import</legend>
+					<p class="text-base-content/70 text-xs">
+						Paste LiBPoV JSON or an Amidst for Minetest biome profile. Importing <strong>replaces every biome</strong>.
+					</p>
+					<textarea
+						id="import-text"
+						rows="5"
+						spellcheck="false"
+						class="textarea textarea-sm w-full font-mono text-xs"
+						placeholder='[{"name": "grassland", "heat_point": 50, "humidity_point": 35}]'
+						aria-label="Biomes to import"
+					></textarea>
+					<div class="flex flex-wrap gap-2">
+						<button type="button" id="import-apply" class="btn btn-primary btn-sm">
+							<FileInput size={16} aria-hidden="true" /> Import
+						</button>
+						<label class="btn btn-sm" title="Import from a file">
+							<FolderOpen size={16} aria-hidden="true" /> Open file
+							<input id="import-file" type="file" accept=".json,.mt,.txt,application/json" class="sr-only" />
+						</label>
+					</div>
+					<p id="import-message" class="text-xs empty:hidden" role="status"></p>
+					<p class="text-base-content/60 text-xs">
+						To get a game's biomes, run the <a href={EXPORTER} target="_blank" rel="noopener" class="link"
+							>libpov_biome_exporter</a
+						> mod in it.
+					</p>
+				</fieldset>
+
+				<div class="bg-base-200 rounded-box flex flex-col gap-2 p-3.5">
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-sm font-semibold">Export</span>
+						<span class="flex gap-1">
+							<button type="button" id="export-copy" class="btn btn-sm">
+								<Copy size={16} aria-hidden="true" /> Copy
+							</button>
+							<button type="button" id="export-download" class="btn btn-sm" title="Download">
+								<Download size={16} aria-hidden="true" />
+								<span class="sr-only">Download</span>
+							</button>
+						</span>
+					</div>
+					<select id="export-format" class="select select-sm w-full" aria-label="Export format">
+						{Object.entries(FORMATS).map(([id, f]) => <option value={id}>{f.label}</option>)}
+					</select>
+					<pre id="export-output" class="bg-base-100 rounded-field max-h-80 overflow-auto p-3 text-xs"><code></code></pre>
+					<p id="export-note" class="text-base-content/60 text-xs empty:hidden"></p>
+				</div>
+			</div>
+		</section>
+	</div>
+
+	<dialog id="reset-session-dialog" class="modal">
+		<div class="modal-box">
+			<h3 class="mb-2 text-lg font-bold">Reset everything?</h3>
+			<p class="text-base-content/70 text-sm">
+				This clears the current session: your biomes, noise parameters, v6 settings and view go back to the defaults.
+			</p>
+			<div class="modal-action">
+				<form method="dialog"><button type="submit" class="btn btn-ghost">Cancel</button></form>
+				<button type="button" id="reset-session-confirm" class="btn btn-error">Reset</button>
+			</div>
+		</div>
+		<form method="dialog" class="modal-backdrop"><button type="submit">close</button></form>
+	</dialog>
+</ToolLayout>
+
+<style is:global>
+	/* Keep the diagram in the part of the stage the mobile sheet leaves visible */
+	@media (width < 64rem) {
+		#plot-frame {
+			transition: bottom 200ms ease-out;
+		}
+		#tool-workspace:not([data-sheet='full']) #plot-frame {
+			bottom: var(--tool-sheet-h);
+		}
+		#tool-workspace:not([data-sheet='full']) #hover {
+			bottom: calc(var(--tool-sheet-h) + 0.5rem);
+		}
+		#tool-workspace[data-sheet='full'] #hover {
+			display: none;
+		}
+	}
+</style>
+
+<script>
+	import { mountVisualizer } from './page';
+
+	mountVisualizer();
+</script>
